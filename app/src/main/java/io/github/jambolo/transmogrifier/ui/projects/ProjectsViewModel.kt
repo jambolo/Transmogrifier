@@ -50,6 +50,10 @@ class ProjectsViewModel(
     private val _pendingImport = MutableStateFlow<ArchiveContents?>(null)
     val pendingImport: StateFlow<ArchiveContents?> = _pendingImport.asStateFlow()
 
+    /** A site-only zip, waiting for the user to choose the service and model that will change it. */
+    private val _pendingServiceChoice = MutableStateFlow<ArchiveContents?>(null)
+    val pendingServiceChoice: StateFlow<ArchiveContents?> = _pendingServiceChoice.asStateFlow()
+
     /** Creates an app made with [connectionId] and [model], which the next new app then starts with. */
     fun create(name: String, connectionId: String, model: String, onCreated: (ProjectId) -> Unit) {
         viewModelScope.launch {
@@ -110,8 +114,8 @@ class ProjectsViewModel(
 
     /**
      * Reads the zip from [open]; a site-only zip is named by [name], which may read the file's name from storage. A
-     * backup with a conversation waits in [pendingImport]; anything else is imported at once and passed to
-     * [onImported].
+     * backup with a conversation waits in [pendingImport], and a site-only zip waits in [pendingServiceChoice] when
+     * more than one service is ready; anything else is imported at once and passed to [onImported].
      */
     fun import(open: () -> InputStream?, name: () -> String, onImported: (ProjectId) -> Unit) {
         viewModelScope.launch {
@@ -121,18 +125,52 @@ class ProjectsViewModel(
                     archive.read(it, fallbackName)
                 }
             } ?: return@launch
-            if (contents.hasConversation) {
-                _pendingImport.value = contents
-            } else {
-                finishImport(contents, withConversation = false, onImported)
+            val settings = settingsRepository.settings.first()
+            when {
+                contents.hasConversation -> _pendingImport.value = contents
+
+                contents.isSiteOnly && settings.readyConnections.size > 1 ->
+                    _pendingServiceChoice.value = contents
+
+                else -> {
+                    val connection = settings.newAppConnection
+                    finishImport(contents, false, connection, connection.effectiveModel, onImported)
+                }
             }
         }
+    }
+
+    /**
+     * Imports the site-only zip in [pendingServiceChoice], made with [connection] and [model], which the next new app
+     * then starts with, as for a new app.
+     */
+    fun confirmService(connection: Connection, model: String, onImported: (ProjectId) -> Unit) {
+        val contents = _pendingServiceChoice.value ?: return
+        _pendingServiceChoice.value = null
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(lastConnection = connection.id) }
+            finishImport(contents, false, connection, model, onImported)
+        }
+    }
+
+    fun cancelServiceChoice() {
+        _pendingServiceChoice.value = null
     }
 
     fun confirmImport(withConversation: Boolean, onImported: (ProjectId) -> Unit) {
         val contents = _pendingImport.value ?: return
         _pendingImport.value = null
-        viewModelScope.launch { finishImport(contents, withConversation, onImported) }
+        viewModelScope.launch {
+            // A backup keeps the service it was made with; the connection only fills in for a site.
+            val connection = settingsRepository.settings.first().newAppConnection
+            finishImport(
+                contents,
+                withConversation,
+                connection,
+                connection.effectiveModel,
+                onImported
+            )
+        }
     }
 
     fun cancelImport() {
@@ -143,15 +181,17 @@ class ProjectsViewModel(
         _message.value = null
     }
 
+    /** Imports [contents]; a site-only archive is made with [connection] and [model]. */
     private suspend fun finishImport(
         contents: ArchiveContents,
         withConversation: Boolean,
+        connection: Connection,
+        model: String,
         onImported: (ProjectId) -> Unit
     ) {
-        val connection = settingsRepository.settings.first().newAppConnection
         val defaults = ImportDefaults(
             connection.protocol,
-            connection.effectiveModel,
+            model.trim().ifEmpty { connection.effectiveModel },
             connection.reference
         )
         failingImport { archive.import(contents, defaults, withConversation) }

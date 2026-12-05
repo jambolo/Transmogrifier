@@ -97,6 +97,7 @@ fun ProjectsRoute(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
+    val pendingServiceChoice by viewModel.pendingServiceChoice.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resolver = context.contentResolver
     val resources = LocalResources.current
@@ -154,6 +155,11 @@ fun ProjectsRoute(
             viewModel.confirmImport(withConversation, onOpen)
         },
         onCancelImport = viewModel::cancelImport,
+        pendingServiceName = pendingServiceChoice?.name,
+        onConfirmService = { connection, model ->
+            viewModel.confirmService(connection, model, onOpen)
+        },
+        onCancelService = viewModel::cancelServiceChoice,
         snackbarHostState = snackbarHostState
     )
 }
@@ -206,6 +212,9 @@ fun ProjectsScreen(
     pendingImportName: String? = null,
     onConfirmImport: (withConversation: Boolean) -> Unit = {},
     onCancelImport: () -> Unit = {},
+    pendingServiceName: String? = null,
+    onConfirmService: (Connection, String) -> Unit = { _, _ -> },
+    onCancelService: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -424,6 +433,9 @@ fun ProjectsScreen(
             }
         )
     }
+    pendingServiceName?.let { name ->
+        ImportServiceDialog(name, settings, onConfirmService, onCancelService)
+    }
     pendingImportName?.let { name ->
         AlertDialog(
             onDismissRequest = onCancelImport,
@@ -601,6 +613,51 @@ private fun NewAppDialog(
             ) {
                 Text(stringResource(R.string.ok))
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
+/**
+ * Asks which of the ready services, and which model, will change an imported app named [name] whose zip holds only
+ * its files. It starts with the service the last new app used, as the New app dialog does.
+ */
+@Composable
+private fun ImportServiceDialog(
+    name: String,
+    settings: Settings,
+    onConfirm: (Connection, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ready = settings.readyConnections
+    var connectionId by rememberSaveable { mutableStateOf(settings.newAppConnection.id) }
+    val connection = ready.find { it.id == connectionId } ?: ready.firstOrNull() ?: return
+    var model by rememberSaveable { mutableStateOf(connection.effectiveModel) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_service_title, name)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(stringResource(R.string.import_service_body))
+                ServiceFields(
+                    ready,
+                    connection,
+                    model,
+                    onSelect = { connectionId = it.id },
+                    onModel = { model = it }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(connection, model.trim()) },
+                enabled = model.isNotBlank()
+            ) { Text(stringResource(R.string.import_app_confirm)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

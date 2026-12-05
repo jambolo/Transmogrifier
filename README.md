@@ -70,6 +70,8 @@ The **⋮** button on each app has:
 - **Change AI service**: moves the app to another service or model. The app and its files are kept. The conversation continues, unless the new service is a different kind (Claude, ChatGPT, Gemini, or an OpenAI-compatible server), which resets it.
 - **Reset conversation**: forgets the conversation and keeps the app and its files. Use it when requests outgrow your AI service's token limits (Groq's free tier, say) or changes keep going wrong. The AI service starts again from the app's files.
 
+**Import app**, in the **⋮** menu at the top of the projects screen, opens either kind of zip as a new app. A backup can be imported with or without its conversation, and keeps the service and model it was made with. A zip of app files alone doesn't say what made it: if more than one AI service is ready, you choose the service and model, as for a new app.
+
 An app whose service isn't set up on this device, such as a backup of an app made with a server you haven't added here, offers **Choose AI service** in its chat before it can be changed.
 
 ## Privacy and safety

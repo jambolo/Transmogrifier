@@ -38,6 +38,9 @@ class ArchiveContents internal constructor(
     internal val site: Map<String, String>
 ) {
     val hasConversation: Boolean get() = conversation != null
+
+    /** Whether the archive holds only a site, which doesn't say what made it. */
+    val isSiteOnly: Boolean get() = project == null
 }
 
 /**

@@ -49,6 +49,9 @@
     <string name="import_conversation_body">With the conversation, your AI service remembers how the app was made. Without it, your AI service starts again from the app\'s files. If changes fail after importing with the conversation, import again without it.</string>
     <string name="import_with_conversation">With conversation</string>
     <string name="import_without_conversation">Without</string>
+    <string name="import_service_title">Import “%1$s”</string>
+    <string name="import_service_body">This zip holds only the app\'s files, so it doesn\'t say which AI service made it. Choose the service and model that will change it.</string>
+    <string name="import_app_confirm">Import</string>
     <string name="reset_conversation">Reset conversation</string>
     <string name="change_service">Change AI service</string>
     <string name="choose_service">Choose AI service</string>
