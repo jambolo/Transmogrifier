@@ -9,30 +9,39 @@
 
 Describe a scorekeeper for tonight, a checklist for the weekend, or another little app you would like to use. Transmogrifier makes it on your Android device. Open it in the built-in browser and ask for changes as you go. Your apps stay until you delete them.
 
-Apps are written by **Claude** (Anthropic API) or **ChatGPT** (OpenAI API). Choose the service for new apps in Settings; each needs an API key from that company, and a chat subscription doesn't include API usage.
+Apps are written by the AI service you connect in Settings:
 
-You use your own API key, and requests are billed to that account. There is no sign-in with a Claude or ChatGPT subscription.
+| Service | Works with |
+| --- | --- |
+| **Claude** | Anthropic API |
+| **ChatGPT** | OpenAI API |
+| **Gemini** | Google AI Studio (Gemini API) |
+| **Other hosted services** | OpenRouter, Groq, Together AI, Fireworks AI, Mistral, DeepSeek, xAI, Cerebras, and any other service that accepts OpenAI's chat completions format |
+| **Local models** | Ollama, LM Studio, llama.cpp, vLLM, Jan, and any other server with an OpenAI-compatible address, on this device or your network |
+
+You can add as many hosted services and local models as you like, and choose among them for each app. A hosted service needs your own API key, and requests are billed to that account. There is no sign-in with a Claude, ChatGPT, or Gemini subscription. A local model needs no key and costs nothing to use. With an OpenAI-compatible service or a local model, choose a model that supports tool calling.
 
 ## Requirements
 
 - An Android phone or tablet running Android 8.0 or later.
-- An API key from the [Claude Console](https://console.anthropic.com/) or the [OpenAI Platform](https://platform.openai.com/api-keys). You only need one.
+- One AI service: an API key from the [Claude Console](https://console.anthropic.com/), the [OpenAI Platform](https://platform.openai.com/api-keys), [Google AI Studio](https://aistudio.google.com/apikey), or an OpenAI-compatible service, or a local model server that this device can reach.
 
 ## Using the app
 
 ### Set up
 
-1. On first launch, the app opens **Settings**. Paste your API key into the **Claude** or **ChatGPT** card, tap **Save**, then **Check connection**. A passing check shows how many models the key can use.
-2. If you saved keys for both, choose one under **AI service for new apps**. Each app keeps the service it was made with.
-3. The defaults are ready to use. Open **Advanced settings** to change the **Model for new apps** or adjust:
-   - **Thinking effort**: how much the model reasons before answering. More thinking can take longer and cost more.
+1. On first launch, the app opens **Settings**, with a card for each AI service.
+   - **Claude**, **ChatGPT**, or **Gemini**: paste your API key, tap **Save**, then **Check connection**. A passing check shows how many models the key can use. The **Model for new apps** has a default; after a check you can choose another.
+   - **Another hosted service or a local model**: tap **Add a service or local model**, choose yours to fill in its **Name** and usual **Server address**, or type them, and tap **Save**. For a server on another computer, replace `localhost` with that computer's address on your network, such as `http://192.168.1.20:11434/v1`. The service gets a card of its own. Save an API key there if the service needs one; a local server usually doesn't. Tap **Check connection**, then choose the **Model for new apps** from the server's models. **Edit** and **Remove** are on each card.
+2. The defaults are ready to use. Open **Advanced settings** to adjust:
+   - **Thinking effort**: how much the model reasons before answering. More thinking can take longer and cost more. OpenAI-compatible services and local models use their own setting.
    - **Steps per request**: how many steps the model may take for one request before it pauses.
-   - **Reply limit (tokens)**: the length limit for each model reply. These limits are not spending limits.
+   - **Reply limit (tokens)**: the length limit for each model reply. These limits are not spending limits. OpenAI-compatible services and local models set their own reply limit.
    - **Instructions for all apps**: standing instructions the model follows in every app, such as "Use large text". Changes apply from each app's next request.
 
 ### Create an app
 
-1. On the projects screen, tap **New app** and give it a name.
+1. On the projects screen, tap **New app** and give it a name. If more than one AI service is ready, choose the one that will make the app; the dialog starts with the service your last new app used. The **Model** is the service's model for new apps, and you can enter another. Each app keeps its service and model.
 2. Describe what you want, for example "a tip calculator with a slider", or tap an example to fill the request box. Tap the send arrow (**Make app**) when ready.
 3. The chat shows the model's progress as it writes the files, along with the token usage for each step. The **Files** tab lists the generated files, and tapping one opens a read-only view of its code.
 4. Send follow-up prompts, such as "make the button blue", to change the app.
@@ -56,7 +65,7 @@ Use the buttons next to each app on the projects screen to rename or delete it. 
 
 ## Privacy and safety
 
-- API keys are encrypted with a key held in the Android Keystore and stored only on the device. They are sent only to the provider they belong to.
+- API keys are encrypted with a key held in the Android Keystore and stored only on the device. Each is sent only to the service it belongs to; a key saved for an OpenAI-compatible service or a local model is sent to the address you entered. Use an https address for a hosted service: a key sent to a plain http address can be read on the network.
 - Generated apps run in a separate process that never loads the API keys.
 - Generated apps can't use the network by default: requests to other sites are blocked. The "Let apps use the network" checkbox in Advanced settings lets them fetch data from, and show images and media from, other https sites. Plain http, remote scripts, styles, and fonts, and form posts stay blocked. Links to other sites open in your regular browser, after you confirm.
 - Each generated app has its own storage, so apps can't read each other's saved data.

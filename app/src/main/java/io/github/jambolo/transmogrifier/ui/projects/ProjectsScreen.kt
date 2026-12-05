@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
@@ -68,7 +70,9 @@ import io.github.jambolo.transmogrifier.R
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectSummary
-import io.github.jambolo.transmogrifier.ui.providerLabel
+import io.github.jambolo.transmogrifier.settings.Settings
+import io.github.jambolo.transmogrifier.ui.ServiceFields
+import io.github.jambolo.transmogrifier.ui.serviceLabel
 import io.github.jambolo.transmogrifier.ui.theme.Citrus
 import io.github.jambolo.transmogrifier.ui.theme.Coral
 import io.github.jambolo.transmogrifier.ui.theme.Ink
@@ -88,6 +92,7 @@ fun ProjectsRoute(
         ProjectsViewModel(container.projectStore, container.settingsRepository)
     }
     val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -123,8 +128,11 @@ fun ProjectsRoute(
 
     ProjectsScreen(
         projects,
+        settings = settings,
         onOpen = onOpen,
-        onCreate = { name -> viewModel.create(name, onCreated) },
+        onCreate = { name, connection, model ->
+            viewModel.create(name, connection, model, onCreated)
+        },
         onRename = viewModel::rename,
         onDelete = viewModel::delete,
         onSettings = onSettings,
@@ -181,8 +189,9 @@ private fun displayName(resolver: ContentResolver, uri: Uri): String? = runCatch
 @Composable
 fun ProjectsScreen(
     projects: List<ProjectSummary>,
+    settings: Settings,
     onOpen: (ProjectId) -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (name: String, connection: String, model: String) -> Unit,
     onRename: (ProjectId, String) -> Unit,
     onDelete: (ProjectId) -> Unit,
     onSettings: () -> Unit,
@@ -316,6 +325,10 @@ fun ProjectsScreen(
                 items(projects, key = { it.id.value }) { project ->
                     ProjectRow(
                         project,
+                        serviceLabel(
+                            project.provider,
+                            settings.connectionFor(project.provider, project.connection)
+                        ),
                         onOpen = { onOpen(project.id) },
                         onRename = { renamingId = project.id.value },
                         onDelete = { deletingId = project.id.value },
@@ -327,12 +340,11 @@ fun ProjectsScreen(
     }
 
     if (creating) {
-        NameDialog(
-            title = stringResource(R.string.new_app),
-            initial = "",
-            onConfirm = {
+        NewAppDialog(
+            settings,
+            onConfirm = { name, connection, model ->
                 creating = false
-                onCreate(it)
+                onCreate(name, connection, model)
             },
             onDismiss = { creating = false }
         )
@@ -388,6 +400,7 @@ fun ProjectsScreen(
 @Composable
 private fun ProjectRow(
     project: ProjectSummary,
+    service: String,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -432,11 +445,7 @@ private fun ProjectRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    stringResource(
-                        R.string.project_subtitle,
-                        edited,
-                        providerLabel(project.provider)
-                    ),
+                    stringResource(R.string.project_subtitle, edited, service),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -483,6 +492,60 @@ private fun ProjectRow(
     }
 }
 
+/**
+ * Asks for a new app's name, and its service and model. The service is offered only when more than one is ready; the
+ * dialog starts with the one the last new app used.
+ */
+@Composable
+private fun NewAppDialog(
+    settings: Settings,
+    onConfirm: (name: String, connection: String, model: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ready = settings.readyConnections
+    var name by rememberSaveable { mutableStateOf("") }
+    var connectionId by rememberSaveable { mutableStateOf(settings.newAppConnection.id) }
+    val connection = settings.connection(connectionId) ?: settings.newAppConnection
+    var model by rememberSaveable { mutableStateOf(connection.effectiveModel) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.new_app)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.name)) },
+                    supportingText = { Text(stringResource(R.string.app_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ServiceFields(
+                    ready,
+                    connection,
+                    model,
+                    onSelect = { connectionId = it.id },
+                    onModel = { model = it }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name.trim(), connection.id, model.trim()) },
+                enabled = name.isNotBlank() && model.isNotBlank()
+            ) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
 @Composable
 private fun NameDialog(
     title: String,
@@ -520,6 +583,7 @@ private fun ProjectsScreenPreview() {
     val now = System.currentTimeMillis()
     TransmogrifierTheme {
         ProjectsScreen(
+            settings = Settings(),
             projects = listOf(
                 ProjectSummary(
                     ProjectId("1"),
@@ -530,7 +594,7 @@ private fun ProjectsScreenPreview() {
                 ProjectSummary(ProjectId("2"), "Habit tracker", ProviderId.OPENAI, now - 86_400_000)
             ),
             onOpen = {},
-            onCreate = {},
+            onCreate = { _, _, _ -> },
             onRename = { _, _ -> },
             onDelete = {},
             onSettings = {}
@@ -542,6 +606,6 @@ private fun ProjectsScreenPreview() {
 @Composable
 private fun ProjectsScreenEmptyPreview() {
     TransmogrifierTheme {
-        ProjectsScreen(emptyList(), {}, {}, { _, _ -> }, {}, {})
+        ProjectsScreen(emptyList(), Settings(), {}, { _, _, _ -> }, { _, _ -> }, {}, {})
     }
 }

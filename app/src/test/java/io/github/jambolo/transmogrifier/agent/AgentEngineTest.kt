@@ -14,6 +14,7 @@ import io.github.jambolo.transmogrifier.project.FileProjectStore
 import io.github.jambolo.transmogrifier.project.NoticeKind
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.FakeSettingsRepository
 import io.github.jambolo.transmogrifier.settings.Settings
 import kotlinx.coroutines.CompletableDeferred
@@ -39,6 +40,7 @@ class AgentEngineTest {
 
     private val store by lazy { FileProjectStore(temp.root) }
     private val requests = mutableListOf<TurnRequest>()
+    private val connected = mutableListOf<Connection>()
 
     /** A provider driven by a script: each turn's events are computed from the request. */
     private inner class ScriptedProvider(val script: suspend (TurnRequest) -> List<TurnEvent>) :
@@ -73,9 +75,10 @@ class AgentEngineTest {
         val engine = AgentEngine(
             store,
             settingsRepository,
-            mapOf(
-                ProviderId.ANTHROPIC to provider
-            ),
+            { connection ->
+                connected += connection
+                provider
+            },
             listOf(1, 1)
         )
         return engine to store.create("App", ProviderId.ANTHROPIC, "m").id
@@ -285,10 +288,26 @@ class AgentEngineTest {
     }
 
     @Test
-    fun projectOfDisabledProviderIsReported() = runTest {
-        val (engine, _) = engine(ScriptedProvider { error("Must not run") })
-        val id = store.create("Old", ProviderId.OPENAI, "m").id
+    fun projectUsesItsOwnConnection() = runTest {
+        val settings = Settings().addingServer("Ollama", "http://10.0.0.2:11434/v1", id = "local")
+            .addingServer("Groq", "https://api.groq.com/openai/v1", id = "groq")
+        val (engine, _) = engine(
+            ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) },
+            settings
+        )
+        val id = store.create("Local", ProviderId.OPENAI_COMPATIBLE, "qwen3", "groq").id
         engine.generate(id, "Go").toList()
+        assertEquals(listOf("groq"), connected.map { it.id })
+        assertEquals("qwen3", requests.single().model)
+    }
+
+    @Test
+    fun projectWithoutItsConnectionIsReported() = runTest {
+        val (engine, _) = engine(ScriptedProvider { error("Must not run") })
+        // A server saved on another install, or since removed.
+        val id = store.create("Old", ProviderId.OPENAI_COMPATIBLE, "m", "gone").id
+        engine.generate(id, "Go").toList()
+        assertEquals(emptyList<Connection>(), connected)
         assertEquals(
             listOf(
                 TranscriptEntry.Prompt("Go"),

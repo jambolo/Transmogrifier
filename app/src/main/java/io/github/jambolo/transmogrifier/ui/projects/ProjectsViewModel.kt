@@ -8,6 +8,7 @@ import io.github.jambolo.transmogrifier.project.ProjectArchive
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectStore
 import io.github.jambolo.transmogrifier.project.ProjectSummary
+import io.github.jambolo.transmogrifier.settings.Settings
 import io.github.jambolo.transmogrifier.settings.SettingsRepository
 import java.io.File
 import java.io.InputStream
@@ -38,6 +39,9 @@ class ProjectsViewModel(
     val projects: StateFlow<List<ProjectSummary>> = store.projects()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val settings: StateFlow<Settings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
     private val _message = MutableStateFlow<ArchiveMessage?>(null)
     val message: StateFlow<ArchiveMessage?> = _message.asStateFlow()
 
@@ -45,11 +49,19 @@ class ProjectsViewModel(
     private val _pendingImport = MutableStateFlow<ArchiveContents?>(null)
     val pendingImport: StateFlow<ArchiveContents?> = _pendingImport.asStateFlow()
 
-    fun create(name: String, onCreated: (ProjectId) -> Unit) {
+    /** Creates an app made with [connectionId] and [model], which the next new app then starts with. */
+    fun create(name: String, connectionId: String, model: String, onCreated: (ProjectId) -> Unit) {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
-            val provider = settings.newAppProvider
-            onCreated(store.create(name, provider, settings.defaultModel(provider)).id)
+            val connection = settings.connection(connectionId) ?: settings.newAppConnection
+            settingsRepository.update { it.copy(lastConnection = connection.id) }
+            val project = store.create(
+                name,
+                connection.protocol,
+                model.trim().ifEmpty { connection.effectiveModel },
+                connection.reference
+            )
+            onCreated(project.id)
         }
     }
 
@@ -124,9 +136,12 @@ class ProjectsViewModel(
         withConversation: Boolean,
         onImported: (ProjectId) -> Unit
     ) {
-        val settings = settingsRepository.settings.first()
-        val provider = settings.newAppProvider
-        val defaults = ImportDefaults(provider, settings.defaultModel(provider))
+        val connection = settingsRepository.settings.first().newAppConnection
+        val defaults = ImportDefaults(
+            connection.protocol,
+            connection.effectiveModel,
+            connection.reference
+        )
         failingImport { archive.import(contents, defaults, withConversation) }
             ?.let { onImported(it.id) }
     }

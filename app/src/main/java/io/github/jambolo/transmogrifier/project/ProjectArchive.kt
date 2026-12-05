@@ -19,8 +19,12 @@ import kotlinx.serialization.json.Json
 /** An archive that can't be imported; [message] says why. */
 class ArchiveException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** Default provider and model for an archive that holds only a site. */
-data class ImportDefaults(val provider: ProviderId, val model: String)
+/** The provider, connection, and model for an archive that holds only a site. */
+data class ImportDefaults(
+    val provider: ProviderId,
+    val model: String,
+    val connection: String? = null
+)
 
 /**
  * A zip read into memory and checked, ready to [ProjectArchive.import]. [conversation] is null for a site-only
@@ -109,11 +113,12 @@ class ProjectArchive(private val store: ProjectStore) {
         withConversation: Boolean
     ): Project {
         val source = contents.project
-        val project = store.create(
-            contents.name,
-            source?.provider ?: defaults.provider,
-            source?.model ?: defaults.model
-        )
+        val project = if (source != null) {
+            // A backup's connection is kept: it is found again on the install that made the backup.
+            store.create(contents.name, source.provider, source.model, source.connection)
+        } else {
+            store.create(contents.name, defaults.provider, defaults.model, defaults.connection)
+        }
         try {
             val workspace = store.workspace(project.id)
             contents.site.forEach { (path, content) ->

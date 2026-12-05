@@ -78,6 +78,7 @@ import io.github.jambolo.transmogrifier.project.TranscriptEntry
 import io.github.jambolo.transmogrifier.runtime.RunApp
 import io.github.jambolo.transmogrifier.settings.Settings
 import io.github.jambolo.transmogrifier.ui.providerLabel
+import io.github.jambolo.transmogrifier.ui.serviceLabel
 import io.github.jambolo.transmogrifier.ui.theme.TransmogrifierTheme
 import io.github.jambolo.transmogrifier.ui.toolLabel
 import java.text.NumberFormat
@@ -117,8 +118,12 @@ fun WorkspaceRoute(
             }
         }
     }
+    val service = state.project?.let {
+        serviceLabel(it.provider, settings.connectionFor(it.provider, it.connection))
+    }
     WorkspaceScreen(
         state,
+        service = service,
         onBack = onBack,
         onRun = {
             state.project?.let { runner.launch(RunApp.Input(it, settings.allowAppNetwork)) }
@@ -136,6 +141,8 @@ fun WorkspaceRoute(
 @Composable
 fun WorkspaceScreen(
     state: WorkspaceUiState,
+    /** The name of the project's AI service, when it differs from its provider's. */
+    service: String? = null,
     onBack: () -> Unit,
     onRun: () -> Unit,
     onSend: (String) -> Unit,
@@ -164,7 +171,7 @@ fun WorkspaceScreen(
                             Text(
                                 stringResource(
                                     R.string.provider_model,
-                                    providerLabel(it.provider),
+                                    service ?: providerLabel(it.provider),
                                     it.model
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -557,7 +564,7 @@ private val previewState = WorkspaceUiState(
 @Composable
 private fun WorkspaceScreenPreview() {
     TransmogrifierTheme {
-        WorkspaceScreen(previewState, {}, {}, {}, {}, {}, {}, {}, {})
+        WorkspaceScreen(previewState, null, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -572,6 +579,7 @@ private fun WorkspaceScreenIdlePreview() {
                 live = LiveTurn(),
                 consoleErrors = "error"
             ),
+            null,
             {},
             {},
             {},

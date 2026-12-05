@@ -3,7 +3,6 @@ package io.github.jambolo.transmogrifier.agent
 import io.github.jambolo.transmogrifier.llm.LlmException
 import io.github.jambolo.transmogrifier.llm.LlmProvider
 import io.github.jambolo.transmogrifier.llm.ProviderHistory
-import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.StopReason
 import io.github.jambolo.transmogrifier.llm.ToolResult
 import io.github.jambolo.transmogrifier.llm.TurnEvent
@@ -14,6 +13,7 @@ import io.github.jambolo.transmogrifier.project.NoticeKind
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectStore
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -30,11 +30,13 @@ import kotlinx.coroutines.withContext
  *
  * The conversation is saved before every turn with the input about to be sent as `pending`, so a stopped or failed
  * generation can resume, and the history only grows by complete turns.
+ *
+ * [connect] makes the adapter that reaches a connection.
  */
 class AgentEngine(
     private val store: ProjectStore,
     private val settingsRepository: SettingsRepository,
-    private val providers: Map<ProviderId, LlmProvider>,
+    private val connect: (Connection) -> LlmProvider,
     private val retryDelaysSeconds: List<Int> = listOf(2, 5, 15),
     private val systemPrompt: String = AgentPrompt.SYSTEM
 ) : GenerationEngine {
@@ -45,8 +47,9 @@ class AgentEngine(
     ): Flow<GenerationEvent> = flow {
         val project = store.project(projectId).first() ?: return@flow
         val settings = settingsRepository.settings.first()
-        val provider = providers[project.provider] ?: run {
-            // A project from a provider that has since been disabled.
+        val connection = settings.connectionFor(project.provider, project.connection)
+        val provider = connection?.let(connect) ?: run {
+            // The project's connection was removed or saved on another install, or its provider is disabled.
             prompt?.let { store.appendTranscript(projectId, TranscriptEntry.Prompt(it, fixErrors)) }
             store.appendTranscript(
                 projectId,

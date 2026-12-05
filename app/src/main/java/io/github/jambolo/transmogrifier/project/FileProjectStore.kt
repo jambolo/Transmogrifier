@@ -37,10 +37,15 @@ class FileProjectStore(
     override fun project(id: ProjectId): Flow<Project?> =
         loadedProjects().map { it[id] }.distinctUntilChanged()
 
-    override suspend fun create(name: String, provider: ProviderId, model: String): Project {
+    override suspend fun create(
+        name: String,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ): Project {
         val now = clock()
-        val project =
-            Project(ProjectId(UUID.randomUUID().toString()), name, provider, model, now, now)
+        val id = ProjectId(UUID.randomUUID().toString())
+        val project = Project(id, name, provider, model, now, now, connection)
         io {
             dir(project.id).mkdirs()
             writeProject(project)

@@ -28,10 +28,15 @@ class FakeProjectStore(
     override fun project(id: ProjectId): Flow<Project?> =
         projects.map { it[id] }.distinctUntilChanged()
 
-    override suspend fun create(name: String, provider: ProviderId, model: String): Project {
+    override suspend fun create(
+        name: String,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ): Project {
         val now = clock()
         val id = ProjectId(UUID.randomUUID().toString())
-        val project = Project(id, name, provider, model, now, now)
+        val project = Project(id, name, provider, model, now, now, connection)
         projects.update { it + (id to project) }
         return project
     }

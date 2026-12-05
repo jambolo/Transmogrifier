@@ -11,6 +11,10 @@ import kotlinx.serialization.Serializable
 @JvmInline
 value class ProjectId(val value: String)
 
+/**
+ * [connection] names the saved connection the project uses, when its provider can have several. Its ID only means
+ * something on the install that saved it.
+ */
 @Serializable
 data class Project(
     val id: ProjectId,
@@ -18,17 +22,19 @@ data class Project(
     val provider: ProviderId,
     val model: String,
     val createdAtMillis: Long,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val connection: String? = null
 )
 
 data class ProjectSummary(
     val id: ProjectId,
     val name: String,
     val provider: ProviderId,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val connection: String? = null
 )
 
-fun Project.summary() = ProjectSummary(id, name, provider, updatedAtMillis)
+fun Project.summary() = ProjectSummary(id, name, provider, updatedAtMillis, connection)
 
 /**
  * Provider-neutral record of a conversation for display. The provider's own wire-format history is
@@ -74,7 +80,7 @@ enum class NoticeKind {
     AUTH_FAILED,
     FAILED,
 
-    /** The project's provider is disabled in this version of the app. */
+    /** The project's provider isn't available: it is disabled, or its connection isn't set up on this device. */
     PROVIDER_UNAVAILABLE,
 
     /** The project was imported without its conversation; the model starts again from the current files. */
@@ -100,7 +106,13 @@ interface ProjectStore {
 
     fun project(id: ProjectId): Flow<Project?>
 
-    suspend fun create(name: String, provider: ProviderId, model: String): Project
+    /** [connection] names the saved connection, for a provider that can have several. */
+    suspend fun create(
+        name: String,
+        provider: ProviderId,
+        model: String,
+        connection: String? = null
+    ): Project
 
     suspend fun rename(id: ProjectId, name: String)
 
