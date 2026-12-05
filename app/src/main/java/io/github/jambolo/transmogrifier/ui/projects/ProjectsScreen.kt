@@ -70,7 +70,9 @@ import io.github.jambolo.transmogrifier.R
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectSummary
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.Settings
+import io.github.jambolo.transmogrifier.ui.ServiceDialog
 import io.github.jambolo.transmogrifier.ui.ServiceFields
 import io.github.jambolo.transmogrifier.ui.serviceLabel
 import io.github.jambolo.transmogrifier.ui.theme.Citrus
@@ -136,6 +138,7 @@ fun ProjectsRoute(
         onRename = viewModel::rename,
         onDelete = viewModel::delete,
         onResetConversation = viewModel::resetConversation,
+        onChangeService = viewModel::changeService,
         onSettings = onSettings,
         onExport = { project, backup ->
             val name = fileName(project.name)
@@ -198,6 +201,7 @@ fun ProjectsScreen(
     onSettings: () -> Unit,
     onExport: (ProjectSummary, backup: Boolean) -> Unit = { _, _ -> },
     onResetConversation: (ProjectId) -> Unit = {},
+    onChangeService: (ProjectId, Connection, String) -> Unit = { _, _, _ -> },
     onImport: () -> Unit = {},
     pendingImportName: String? = null,
     onConfirmImport: (withConversation: Boolean) -> Unit = {},
@@ -209,6 +213,7 @@ fun ProjectsScreen(
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     var resettingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var changingId by rememberSaveable { mutableStateOf<String?>(null) }
     val newAppLabel = stringResource(R.string.new_app)
 
     Scaffold(
@@ -336,7 +341,8 @@ fun ProjectsScreen(
                         onRename = { renamingId = project.id.value },
                         onDelete = { deletingId = project.id.value },
                         onExport = { backup -> onExport(project, backup) },
-                        onResetConversation = { resettingId = project.id.value }
+                        onResetConversation = { resettingId = project.id.value },
+                        onChangeService = { changingId = project.id.value }
                     )
                 }
             }
@@ -380,6 +386,24 @@ fun ProjectsScreen(
                     Text(stringResource(R.string.keep_app))
                 }
             }
+        )
+    }
+    projects.find { it.id.value == changingId }?.let { project ->
+        ServiceDialog(
+            project.name,
+            project.provider,
+            project.connection,
+            project.model,
+            settings,
+            onConfirm = { connection, model ->
+                changingId = null
+                onChangeService(project.id, connection, model)
+            },
+            onOpenSettings = {
+                changingId = null
+                onSettings()
+            },
+            onDismiss = { changingId = null }
         )
     }
     projects.find { it.id.value == resettingId }?.let { project ->
@@ -427,7 +451,8 @@ private fun ProjectRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onExport: (backup: Boolean) -> Unit,
-    onResetConversation: () -> Unit
+    onResetConversation: () -> Unit,
+    onChangeService: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
@@ -506,6 +531,13 @@ private fun ProjectRow(
                             onClick = {
                                 menuOpen = false
                                 onExport(true)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.change_service)) },
+                            onClick = {
+                                menuOpen = false
+                                onChangeService()
                             }
                         )
                         DropdownMenuItem(

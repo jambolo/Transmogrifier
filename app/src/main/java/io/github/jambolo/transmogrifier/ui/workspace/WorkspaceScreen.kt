@@ -76,7 +76,9 @@ import io.github.jambolo.transmogrifier.project.Project
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
 import io.github.jambolo.transmogrifier.runtime.RunApp
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.Settings
+import io.github.jambolo.transmogrifier.ui.ServiceDialog
 import io.github.jambolo.transmogrifier.ui.providerLabel
 import io.github.jambolo.transmogrifier.ui.serviceLabel
 import io.github.jambolo.transmogrifier.ui.theme.TransmogrifierTheme
@@ -133,7 +135,9 @@ fun WorkspaceRoute(
         onFixErrors = viewModel::fixErrors,
         onResume = viewModel::resume,
         onOpenSettings = onOpenSettings,
-        onOpenFile = viewModel::openFile
+        onOpenFile = viewModel::openFile,
+        settings = settings,
+        onChangeService = viewModel::changeService
     )
 }
 
@@ -150,9 +154,12 @@ fun WorkspaceScreen(
     onFixErrors: () -> Unit,
     onResume: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFile: (String?) -> Unit
+    onOpenFile: (String?) -> Unit,
+    settings: Settings = Settings(),
+    onChangeService: (Connection, String) -> Unit = { _, _ -> }
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var choosingService by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     val firstRequest =
         state.files.isEmpty() && state.transcript.none { it is TranscriptEntry.Prompt }
@@ -238,8 +245,7 @@ fun WorkspaceScreen(
                     state.transcript,
                     state.generating,
                     state.live,
-                    onResume,
-                    onOpenSettings,
+                    NoticeHandlers(onResume, onOpenSettings) { choosingService = true },
                     { draft = it },
                     Modifier.weight(1f)
                 )
@@ -248,15 +254,40 @@ fun WorkspaceScreen(
             }
         }
     }
+    val project = state.project
+    if (choosingService && project != null) {
+        ServiceDialog(
+            project.name,
+            project.provider,
+            project.connection,
+            project.model,
+            settings,
+            onConfirm = { connection, model ->
+                choosingService = false
+                onChangeService(connection, model)
+            },
+            onOpenSettings = {
+                choosingService = false
+                onOpenSettings()
+            },
+            onDismiss = { choosingService = false }
+        )
+    }
 }
+
+/** What the actions under the last notice do. */
+private class NoticeHandlers(
+    val onResume: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onChooseService: () -> Unit
+)
 
 @Composable
 private fun ChatPane(
     transcript: List<TranscriptEntry>,
     generating: Boolean,
     live: LiveTurn,
-    onResume: () -> Unit,
-    onOpenSettings: () -> Unit,
+    handlers: NoticeHandlers,
     onExample: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -297,7 +328,7 @@ private fun ChatPane(
             item(key = "live") { LiveEntry(live) }
         } else {
             (transcript.lastOrNull() as? TranscriptEntry.Notice)?.let { notice ->
-                item(key = "actions") { NoticeActions(notice.kind, onResume, onOpenSettings) }
+                item(key = "actions") { NoticeActions(notice.kind, handlers) }
             }
         }
         items(transcript.asReversed()) { TranscriptItem(it) }
@@ -406,21 +437,25 @@ private fun TranscriptItem(entry: TranscriptEntry) {
 }
 
 @Composable
-private fun NoticeActions(kind: NoticeKind, onResume: () -> Unit, onOpenSettings: () -> Unit) {
+private fun NoticeActions(kind: NoticeKind, handlers: NoticeHandlers) {
     when (kind) {
         NoticeKind.STOPPED, NoticeKind.ITERATION_LIMIT, NoticeKind.FAILED ->
-            OutlinedButton(onClick = onResume) {
+            OutlinedButton(onClick = handlers.onResume) {
                 Text(stringResource(R.string.continue_generation))
             }
 
         NoticeKind.AUTH_FAILED ->
-            OutlinedButton(onClick = onOpenSettings) {
+            OutlinedButton(onClick = handlers.onOpenSettings) {
                 Text(stringResource(R.string.open_settings))
+            }
+
+        NoticeKind.PROVIDER_UNAVAILABLE ->
+            OutlinedButton(onClick = handlers.onChooseService) {
+                Text(stringResource(R.string.choose_service))
             }
 
         NoticeKind.TRUNCATED,
         NoticeKind.REFUSED,
-        NoticeKind.PROVIDER_UNAVAILABLE,
         NoticeKind.IMPORTED_WITHOUT_CONVERSATION,
         NoticeKind.CONVERSATION_RESET -> Unit
     }

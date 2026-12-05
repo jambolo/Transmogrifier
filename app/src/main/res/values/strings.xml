@@ -50,6 +50,12 @@
     <string name="import_with_conversation">With conversation</string>
     <string name="import_without_conversation">Without</string>
     <string name="reset_conversation">Reset conversation</string>
+    <string name="change_service">Change AI service</string>
+    <string name="choose_service">Choose AI service</string>
+    <string name="change_service_title">AI service for “%1$s”</string>
+    <string name="change_service_body">The app and its files are kept. The conversation continues, unless the new service is a different kind (Claude, ChatGPT, Gemini, or an OpenAI-compatible server), which resets it.</string>
+    <string name="change_service_resets">This is a different kind of service, so the conversation will be reset. Your AI service starts again from the app\'s files.</string>
+    <string name="change_service_none">No AI service is ready. Set one up in Settings first.</string>
     <string name="reset_conversation_title">Reset the conversation of “%1$s”?</string>
     <string name="reset_conversation_body">Your AI service forgets how the app was made and starts again from its files. The app, its files, and the chat history you see stay. Use this when requests outgrow your AI service\'s limits or changes keep going wrong.</string>
     <string name="reset_conversation_confirm">Reset</string>
@@ -72,7 +78,7 @@
     <string name="notice_truncated">The reply was too long to finish. Ask for a smaller change or adjust the limit in Settings.</string>
     <string name="notice_refused">The AI service couldn\'t help with this request. Try a different description.</string>
     <string name="notice_auth_failed">Your AI service couldn\'t accept this key. Check it in Settings.</string>
-    <string name="notice_provider_unavailable">This app\'s AI service isn\'t set up on this device, so the app can\'t be changed.</string>
+    <string name="notice_provider_unavailable">This app\'s AI service isn\'t set up on this device. Choose an AI service to keep changing the app.</string>
     <string name="notice_imported_without_conversation">Imported without its conversation. Your AI service starts again from the app\'s files.</string>
     <string name="notice_conversation_reset">Conversation reset. Your AI service starts again from the app\'s files.</string>
     <string name="continue_generation">Continue</string>

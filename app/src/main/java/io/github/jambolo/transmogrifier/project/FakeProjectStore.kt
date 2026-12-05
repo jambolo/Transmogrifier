@@ -43,6 +43,19 @@ class FakeProjectStore(
 
     override suspend fun rename(id: ProjectId, name: String) = touch(id) { it.copy(name = name) }
 
+    override suspend fun setService(
+        id: ProjectId,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ) {
+        require(id in projects.value) { "Unknown project $id" }
+        touch(id) { it.copy(provider = provider, model = model, connection = connection) }
+        if (conversations.value[id]?.let { it.history.provider != provider } == true) {
+            resetConversation(id)
+        }
+    }
+
     override suspend fun delete(id: ProjectId) {
         projects.update { it - id }
         transcripts.update { it - id }

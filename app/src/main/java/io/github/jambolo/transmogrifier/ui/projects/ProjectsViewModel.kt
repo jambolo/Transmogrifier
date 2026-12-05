@@ -8,6 +8,7 @@ import io.github.jambolo.transmogrifier.project.ProjectArchive
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectStore
 import io.github.jambolo.transmogrifier.project.ProjectSummary
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.Settings
 import io.github.jambolo.transmogrifier.settings.SettingsRepository
 import java.io.File
@@ -71,6 +72,13 @@ class ProjectsViewModel(
 
     fun delete(id: ProjectId) {
         viewModelScope.launch { store.delete(id) }
+    }
+
+    /** Moves the app to [connection] and [model]; a different provider resets its conversation. */
+    fun changeService(id: ProjectId, connection: Connection, model: String) {
+        viewModelScope.launch {
+            store.setService(id, connection.protocol, model, connection.reference)
+        }
     }
 
     fun resetConversation(id: ProjectId) {

@@ -57,6 +57,20 @@ class FileProjectStore(
         touch(id) { it.copy(name = name) }
     }
 
+    override suspend fun setService(
+        id: ProjectId,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ) {
+        val reset = io {
+            require(dir(id).isDirectory) { "Unknown project $id" }
+            touch(id) { it.copy(provider = provider, model = model, connection = connection) }
+            readConversation(id)?.let { it.history.provider != provider } == true
+        }
+        if (reset) resetConversation(id)
+    }
+
     override suspend fun delete(id: ProjectId) = io {
         dir(id).deleteRecursively()
         projects.update { it?.minus(id) }

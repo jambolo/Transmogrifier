@@ -93,6 +93,32 @@ class FileProjectStoreTest {
     }
 
     @Test
+    fun changingServiceKeepsTheConversationOfTheSameProvider() = runTest {
+        val store = store()
+        val id = store.create("App", ProviderId.OPENAI_COMPATIBLE, "qwen3", "local").id
+        val history = ProviderHistory(ProviderId.OPENAI_COMPATIBLE, listOf(JsonPrimitive("a")))
+        store.saveConversation(id, Conversation(history))
+
+        store.setService(id, ProviderId.OPENAI_COMPATIBLE, "gemma4", "groq")
+        val moved = store().project(id).first()!!
+        assertEquals(Triple(ProviderId.OPENAI_COMPATIBLE, "gemma4", "groq"), moved.service())
+        assertEquals(history, store.conversation(id)!!.history)
+        assertEquals(emptyList<TranscriptEntry>(), store.transcript(id).first())
+
+        // Another provider's format can't continue it.
+        store.setService(id, ProviderId.ANTHROPIC, "claude-opus-5-5", null)
+        val built = store().project(id).first()!!
+        assertEquals(Triple(ProviderId.ANTHROPIC, "claude-opus-5-5", null), built.service())
+        assertNull(store.conversation(id))
+        assertEquals(
+            listOf(TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET)),
+            store.transcript(id).first()
+        )
+    }
+
+    private fun Project.service() = Triple(provider, model, connection)
+
+    @Test
     fun deleteRemovesEverything() = runTest {
         val store = store()
         val keep = store.create("Keep", ProviderId.OPENAI, "m")

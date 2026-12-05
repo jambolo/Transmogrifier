@@ -31,10 +31,11 @@ data class ProjectSummary(
     val name: String,
     val provider: ProviderId,
     val updatedAtMillis: Long,
-    val connection: String? = null
+    val connection: String? = null,
+    val model: String = ""
 )
 
-fun Project.summary() = ProjectSummary(id, name, provider, updatedAtMillis, connection)
+fun Project.summary() = ProjectSummary(id, name, provider, updatedAtMillis, connection, model)
 
 /**
  * Provider-neutral record of a conversation for display. The provider's own wire-format history is
@@ -118,6 +119,14 @@ interface ProjectStore {
     ): Project
 
     suspend fun rename(id: ProjectId, name: String)
+
+    /**
+     * Moves the project to another connection and model. A conversation can't continue in another provider's format,
+     * so a change of provider resets it ([resetConversation]).
+     *
+     * @throws IllegalArgumentException if the project does not exist.
+     */
+    suspend fun setService(id: ProjectId, provider: ProviderId, model: String, connection: String?)
 
     suspend fun delete(id: ProjectId)
 

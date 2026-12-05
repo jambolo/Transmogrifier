@@ -61,13 +61,16 @@ After a run with errors, the chat's **Try to fix it** button also sends them to 
 
 ### Manage apps
 
-Use the buttons next to each app on the projects screen to rename or delete it. The model uses your app's name, and picks up a new name on your next request. Each app keeps the service and model it was created with.
+Use the buttons next to each app on the projects screen to rename or delete it. The model uses your app's name, and picks up a new name on your next request. Each app keeps the service and model it was created with until you change them.
 
 The **⋮** button on each app has:
 
 - **Export app files**: shares a zip of the app alone, ready to host anywhere.
 - **Back up**: shares a zip of the app with its conversation.
+- **Change AI service**: moves the app to another service or model. The app and its files are kept. The conversation continues, unless the new service is a different kind (Claude, ChatGPT, Gemini, or an OpenAI-compatible server), which resets it.
 - **Reset conversation**: forgets the conversation and keeps the app and its files. Use it when requests outgrow your AI service's token limits (Groq's free tier, say) or changes keep going wrong. The AI service starts again from the app's files.
+
+An app whose service isn't set up on this device, such as a backup of an app made with a server you haven't added here, offers **Choose AI service** in its chat before it can be changed.
 
 ## Privacy and safety
 
