@@ -66,6 +66,33 @@ class FileProjectStoreTest {
     }
 
     @Test
+    fun resetForgetsOnlyTheConversation() = runTest {
+        val store = store()
+        val id = store.create("App", ProviderId.ANTHROPIC, "m").id
+        store.workspace(id).write("index.html", "<p>hi</p>")
+        store.appendTranscript(id, TranscriptEntry.Prompt("Make it"))
+        val history = ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("a")))
+        store.saveConversation(id, Conversation(history, appName = "App"))
+
+        store.resetConversation(id)
+
+        assertNull(store().conversation(id))
+        assertEquals(
+            listOf(
+                TranscriptEntry.Prompt("Make it"),
+                TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET)
+            ),
+            store().transcript(id).first()
+        )
+        assertEquals(1, store.workspace(id).listFiles().size)
+        // A new conversation starts from nothing, so it needn't extend the old one.
+        store.saveConversation(id, Conversation(history.copy(items = listOf(JsonPrimitive("b")))))
+        // Resetting a project without a conversation still records the reset.
+        store.resetConversation(id)
+        assertNull(store.conversation(id))
+    }
+
+    @Test
     fun deleteRemovesEverything() = runTest {
         val store = store()
         val keep = store.create("Keep", ProviderId.OPENAI, "m")

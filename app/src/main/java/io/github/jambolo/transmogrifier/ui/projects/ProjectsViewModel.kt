@@ -73,6 +73,10 @@ class ProjectsViewModel(
         viewModelScope.launch { store.delete(id) }
     }
 
+    fun resetConversation(id: ProjectId) {
+        viewModelScope.launch { store.resetConversation(id) }
+    }
+
     /**
      * Writes the zip to [file], replacing earlier exports in its folder, and passes it to [onExported] to share.
      */

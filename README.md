@@ -63,6 +63,12 @@ After a run with errors, the chat's **Try to fix it** button also sends them to 
 
 Use the buttons next to each app on the projects screen to rename or delete it. The model uses your app's name, and picks up a new name on your next request. Each app keeps the service and model it was created with.
 
+The **⋮** button on each app has:
+
+- **Export app files**: shares a zip of the app alone, ready to host anywhere.
+- **Back up**: shares a zip of the app with its conversation.
+- **Reset conversation**: forgets the conversation and keeps the app and its files. Use it when requests outgrow your AI service's token limits (Groq's free tier, say) or changes keep going wrong. The AI service starts again from the app's files.
+
 ## Privacy and safety
 
 - API keys are encrypted with a key held in the Android Keystore and stored only on the device. Each is sent only to the service it belongs to; a key saved for an OpenAI-compatible service or a local model is sent to the address you entered. Use an https address for a hosted service: a key sent to a plain http address can be read on the network.

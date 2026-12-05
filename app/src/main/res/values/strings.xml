@@ -49,6 +49,10 @@
     <string name="import_conversation_body">With the conversation, your AI service remembers how the app was made. Without it, your AI service starts again from the app\'s files. If changes fail after importing with the conversation, import again without it.</string>
     <string name="import_with_conversation">With conversation</string>
     <string name="import_without_conversation">Without</string>
+    <string name="reset_conversation">Reset conversation</string>
+    <string name="reset_conversation_title">Reset the conversation of “%1$s”?</string>
+    <string name="reset_conversation_body">Your AI service forgets how the app was made and starts again from its files. The app, its files, and the chat history you see stay. Use this when requests outgrow your AI service\'s limits or changes keep going wrong.</string>
+    <string name="reset_conversation_confirm">Reset</string>
 
     <!-- Workspace -->
     <string name="provider_model">%1$s · %2$s</string>
@@ -70,6 +74,7 @@
     <string name="notice_auth_failed">Your AI service couldn\'t accept this key. Check it in Settings.</string>
     <string name="notice_provider_unavailable">This app\'s AI service isn\'t set up on this device, so the app can\'t be changed.</string>
     <string name="notice_imported_without_conversation">Imported without its conversation. Your AI service starts again from the app\'s files.</string>
+    <string name="notice_conversation_reset">Conversation reset. Your AI service starts again from the app\'s files.</string>
     <string name="continue_generation">Continue</string>
     <string name="open_settings">Open settings</string>
     <plurals name="retrying">

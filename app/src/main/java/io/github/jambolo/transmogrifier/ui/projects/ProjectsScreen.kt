@@ -135,6 +135,7 @@ fun ProjectsRoute(
         },
         onRename = viewModel::rename,
         onDelete = viewModel::delete,
+        onResetConversation = viewModel::resetConversation,
         onSettings = onSettings,
         onExport = { project, backup ->
             val name = fileName(project.name)
@@ -196,6 +197,7 @@ fun ProjectsScreen(
     onDelete: (ProjectId) -> Unit,
     onSettings: () -> Unit,
     onExport: (ProjectSummary, backup: Boolean) -> Unit = { _, _ -> },
+    onResetConversation: (ProjectId) -> Unit = {},
     onImport: () -> Unit = {},
     pendingImportName: String? = null,
     onConfirmImport: (withConversation: Boolean) -> Unit = {},
@@ -206,6 +208,7 @@ fun ProjectsScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var resettingId by rememberSaveable { mutableStateOf<String?>(null) }
     val newAppLabel = stringResource(R.string.new_app)
 
     Scaffold(
@@ -332,7 +335,8 @@ fun ProjectsScreen(
                         onOpen = { onOpen(project.id) },
                         onRename = { renamingId = project.id.value },
                         onDelete = { deletingId = project.id.value },
-                        onExport = { backup -> onExport(project, backup) }
+                        onExport = { backup -> onExport(project, backup) },
+                        onResetConversation = { resettingId = project.id.value }
                     )
                 }
             }
@@ -378,6 +382,24 @@ fun ProjectsScreen(
             }
         )
     }
+    projects.find { it.id.value == resettingId }?.let { project ->
+        AlertDialog(
+            onDismissRequest = { resettingId = null },
+            title = { Text(stringResource(R.string.reset_conversation_title, project.name)) },
+            text = { Text(stringResource(R.string.reset_conversation_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    resettingId = null
+                    onResetConversation(project.id)
+                }) { Text(stringResource(R.string.reset_conversation_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { resettingId = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
     pendingImportName?.let { name ->
         AlertDialog(
             onDismissRequest = onCancelImport,
@@ -404,7 +426,8 @@ private fun ProjectRow(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    onExport: (backup: Boolean) -> Unit
+    onExport: (backup: Boolean) -> Unit,
+    onResetConversation: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
@@ -483,6 +506,13 @@ private fun ProjectRow(
                             onClick = {
                                 menuOpen = false
                                 onExport(true)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.reset_conversation)) },
+                            onClick = {
+                                menuOpen = false
+                                onResetConversation()
                             }
                         )
                     }

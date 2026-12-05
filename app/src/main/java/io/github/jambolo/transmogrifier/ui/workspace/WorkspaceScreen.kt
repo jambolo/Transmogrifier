@@ -393,6 +393,9 @@ private fun TranscriptItem(entry: TranscriptEntry) {
 
                     NoticeKind.IMPORTED_WITHOUT_CONVERSATION ->
                         stringResource(R.string.notice_imported_without_conversation)
+
+                    NoticeKind.CONVERSATION_RESET ->
+                        stringResource(R.string.notice_conversation_reset)
                 },
                 style = MaterialTheme.typography.labelMedium,
                 fontStyle = FontStyle.Italic,
@@ -418,7 +421,8 @@ private fun NoticeActions(kind: NoticeKind, onResume: () -> Unit, onOpenSettings
         NoticeKind.TRUNCATED,
         NoticeKind.REFUSED,
         NoticeKind.PROVIDER_UNAVAILABLE,
-        NoticeKind.IMPORTED_WITHOUT_CONVERSATION -> Unit
+        NoticeKind.IMPORTED_WITHOUT_CONVERSATION,
+        NoticeKind.CONVERSATION_RESET -> Unit
     }
 }
 

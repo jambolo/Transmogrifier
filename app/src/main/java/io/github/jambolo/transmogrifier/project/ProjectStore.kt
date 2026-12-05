@@ -84,7 +84,10 @@ enum class NoticeKind {
     PROVIDER_UNAVAILABLE,
 
     /** The project was imported without its conversation; the model starts again from the current files. */
-    IMPORTED_WITHOUT_CONVERSATION
+    IMPORTED_WITHOUT_CONVERSATION,
+
+    /** The user reset the conversation; the model starts again from the current files. */
+    CONVERSATION_RESET
 }
 
 /**
@@ -117,6 +120,14 @@ interface ProjectStore {
     suspend fun rename(id: ProjectId, name: String)
 
     suspend fun delete(id: ProjectId)
+
+    /**
+     * Forgets the conversation so the model starts again from the site's files; the site stays and the transcript
+     * gains a [NoticeKind.CONVERSATION_RESET] notice.
+     *
+     * @throws IllegalArgumentException if the project does not exist.
+     */
+    suspend fun resetConversation(id: ProjectId)
 
     fun transcript(id: ProjectId): Flow<List<TranscriptEntry>>
 

@@ -184,6 +184,22 @@ class AgentEngineTest {
     }
 
     @Test
+    fun resetConversationStartsAgainWithTheAppName() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        engine.generate(id, "A counter").toList()
+        engine.generate(id, "Make it blue").toList()
+        store.resetConversation(id)
+        engine.generate(id, "Add a reset").toList()
+
+        assertEquals(listOf(0, 2, 0), requests.map { it.history.items.size })
+        val texts = requests.map { it.input.text!! }
+        // The name rides on the first text of each conversation.
+        assertTrue(texts[0].startsWith("The user named this app \"App\""))
+        assertEquals("Make it blue", texts[1])
+        assertTrue(texts[2].startsWith("The user named this app \"App\""))
+    }
+
+    @Test
     fun instructionsAreSentOnceAndAgainWhenChanged() = runTest {
         val settings = FakeSettingsRepository(Settings(appInstructions = " Use large text. "))
         val (engine, id) = engine(

@@ -63,6 +63,15 @@ class FileProjectStore(
         transcripts.update { it - id }
     }
 
+    override suspend fun resetConversation(id: ProjectId) {
+        io {
+            require(dir(id).isDirectory) { "Unknown project $id" }
+            val file = File(dir(id), CONVERSATION)
+            check(!file.exists() || file.delete()) { "Could not delete $file" }
+        }
+        appendTranscript(id, TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET))
+    }
+
     override fun transcript(id: ProjectId): Flow<List<TranscriptEntry>> = transcripts
         .onStart { io { loadTranscript(id) } }
         .map { it[id].orEmpty() }
