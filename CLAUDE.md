@@ -2,7 +2,7 @@
 
 ## Project
 
-`DEVELOPMENT.md` documents the build, tests, architecture, and design rules. Read it before structural work and keep it current.
+`DEVELOPMENT.md` documents the build, tests, architecture, and design rules, and `docs/design-notes.md` explains the design decisions behind storage, connections, export and import, the generation loop, and each provider. Read both before structural work and keep them current.
 
 ## Build configuration
 
