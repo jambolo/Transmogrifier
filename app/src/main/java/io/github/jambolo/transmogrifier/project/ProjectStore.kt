@@ -107,9 +107,10 @@ enum class NoticeKind {
  * The provider conversation for one project: append-only [history] plus [pending] input that has not been sent
  * successfully yet (a turn that failed or was stopped resumes from it). [instructions] are the user's standing
  * instructions, [appName] the name the user gave the app, and [formFactor] the device the app runs on, as last
- * delivered in [history]; another implementation may have told the model of another form factor, such as `desktop`.
- * [specMajorVersion] is the major version of the sharing specification the conversation was started under, which fixes
- * its system prompt and tools.
+ * delivered in [history]: null until one is told, and another implementation may have told the model of another, such
+ * as `desktop`. [specMajorVersion] is the major version of the sharing specification the conversation was started
+ * under, which fixes its system prompt and tools. Its default is the one an absent field means, 1, so a new
+ * conversation must set [SPEC_MAJOR_VERSION] explicitly (defaults aren't written to `conversation.json`).
  *
  * [unknownFields] holds the fields of `conversation.json` that this version doesn't know, written back unchanged; they
  * are kept only when it is read and written with [conversationFileSerializer], and go with the conversation when it
@@ -122,16 +123,20 @@ data class Conversation(
     val instructions: String = "",
     val network: Boolean = false,
     val appName: String = "",
-    val formFactor: String = PHONE,
-    val specMajorVersion: Int = SPEC_MAJOR_VERSION,
+    val formFactor: String? = null,
+    val specMajorVersion: Int = 1,
     @SerialName(UNKNOWN_FIELDS) val unknownFields: JsonObject = JsonObject(emptyMap())
 ) {
     companion object {
-        /** The form factor of this app, and the one the system prompt describes. */
+        /** The form factor of this app. */
         const val PHONE = "phone"
 
         /** The major version of `docs/sharing-specification.md` this app implements. */
-        const val SPEC_MAJOR_VERSION = 1
+        const val SPEC_MAJOR_VERSION = 2
+
+        /** A new conversation in [history], started under this app's major version. */
+        fun started(history: ProviderHistory, pending: TurnInput? = null) =
+            Conversation(history, pending, specMajorVersion = SPEC_MAJOR_VERSION)
     }
 }
 

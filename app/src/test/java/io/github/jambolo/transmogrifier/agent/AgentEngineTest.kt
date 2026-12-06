@@ -250,6 +250,21 @@ class AgentEngineTest {
     }
 
     @Test
+    fun phoneIsAnnouncedOnceToANewConversation() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        engine.generate(id, "A counter").toList()
+        engine.generate(id, "Make it blue").toList()
+
+        val texts = requests.map { it.input.text!! }
+        // The app's name comes first and the device next to the user's text.
+        assertTrue(texts[0].startsWith("The user named this app \"App\""))
+        assertTrue(texts[0].contains("\n\nThis app runs on a phone"))
+        assertTrue(texts[0].endsWith("\n\nA counter"))
+        assertEquals("Make it blue", texts[1])
+        assertEquals(Conversation.PHONE, store.conversation(id)!!.formFactor)
+    }
+
+    @Test
     fun phoneIsAnnouncedToAConversationFromAnotherFormFactor() = runTest {
         val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
         val unknown = buildJsonObject { put("notes", "kept") }
@@ -260,6 +275,7 @@ class AgentEngineTest {
                 ProviderHistory(ProviderId.ANTHROPIC),
                 appName = "App",
                 formFactor = "desktop",
+                specMajorVersion = Conversation.SPEC_MAJOR_VERSION,
                 unknownFields = unknown
             )
         )
@@ -267,7 +283,7 @@ class AgentEngineTest {
         engine.generate(id, "Make it blue").toList()
 
         val texts = requests.map { it.input.text!! }
-        assertTrue(texts[0].startsWith("From now on this app runs on a phone"))
+        assertTrue(texts[0].startsWith("This app runs on a phone"))
         assertTrue(texts[0].endsWith("\n\nMake it bigger"))
         assertEquals("Make it blue", texts[1])
         val conversation = store.conversation(id)!!
@@ -285,7 +301,8 @@ class AgentEngineTest {
                 ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("old"))),
                 TurnInput(listOf(ToolResult("c1", "Wrote index.html", false)), "Unsent"),
                 appName = "App",
-                specMajorVersion = 2,
+                formFactor = Conversation.PHONE,
+                specMajorVersion = Conversation.SPEC_MAJOR_VERSION + 1,
                 unknownFields = buildJsonObject { put("notes", "dropped") }
             )
         )
@@ -294,9 +311,10 @@ class AgentEngineTest {
         val request = requests.single()
         assertEquals(0, request.history.items.size)
         assertEquals(emptyList<ToolResult>(), request.input.toolResults)
-        // The new conversation announces the app's name again.
+        // The new conversation announces the app's name and device again.
         val text = request.input.text!!
         assertTrue(text.startsWith("The user named this app \"App\""))
+        assertTrue(text.contains("\n\nThis app runs on a phone"))
         assertTrue(text.endsWith("\n\nUnsent"))
         // The user didn't ask for the reset, so the notice says why.
         val notice = store.transcript(id).first().first() as TranscriptEntry.Notice
@@ -305,6 +323,26 @@ class AgentEngineTest {
         val conversation = store.conversation(id)!!
         assertEquals(Conversation.SPEC_MAJOR_VERSION, conversation.specMajorVersion)
         assertEquals(buildJsonObject { }, conversation.unknownFields)
+    }
+
+    @Test
+    fun conversationFromAnEarlierMajorVersionIsResetToo() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        // Saved before this major version: the field is absent or 1, and the history used the phone prompt.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("old"))),
+                appName = "App",
+                formFactor = Conversation.PHONE
+            )
+        )
+        engine.generate(id, "Make it blue").toList()
+
+        assertEquals(0, requests.single().history.items.size)
+        val notice = store.transcript(id).first().first() as TranscriptEntry.Notice
+        assertEquals(NoticeKind.CONVERSATION_RESET, notice.kind)
+        assertEquals(Conversation.SPEC_MAJOR_VERSION, store.conversation(id)!!.specMajorVersion)
     }
 
     @Test

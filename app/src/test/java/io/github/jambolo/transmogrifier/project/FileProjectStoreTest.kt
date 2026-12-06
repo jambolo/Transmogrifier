@@ -50,6 +50,24 @@ class FileProjectStoreTest {
     }
 
     @Test
+    fun specMajorVersionIsWrittenAndAnAbsentOneIsOne() = runTest {
+        val store = store()
+        val id = store.create("App", ProviderId.ANTHROPIC, "m").id
+        store.saveConversation(id, Conversation.started(ProviderHistory(ProviderId.ANTHROPIC)))
+
+        val file = temp.root.resolve("${id.value}/conversation.json")
+        val written = Json.parseToJsonElement(file.readText()).jsonObject
+        assertEquals(JsonPrimitive(Conversation.SPEC_MAJOR_VERSION), written["specMajorVersion"])
+        // Not yet told of any device.
+        assertNull(written["formFactor"])
+
+        file.writeText("""{"history":{"provider":"ANTHROPIC","items":[]}}""")
+        val read = store().conversation(id)!!
+        assertEquals(1, read.specMajorVersion)
+        assertNull(read.formFactor)
+    }
+
+    @Test
     fun keepsFieldsThisVersionDoesNotKnow() = runTest {
         val store = store()
         val unknown = buildJsonObject { put("color", "blue") }

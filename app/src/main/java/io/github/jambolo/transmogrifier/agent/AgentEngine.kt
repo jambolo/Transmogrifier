@@ -59,14 +59,14 @@ class AgentEngine(
         }
         val stored = store.conversation(projectId)
         var conversation = when {
-            stored == null -> Conversation(ProviderHistory(project.provider))
+            stored == null -> Conversation.started(ProviderHistory(project.provider))
 
             // Started under another major version of the sharing specification, so with another system prompt or
             // tools: its history can't be sent, and only its unsent text carries over.
             stored.specMajorVersion != Conversation.SPEC_MAJOR_VERSION -> {
                 // The user didn't ask for this reset, so the notice says why.
                 store.resetConversation(projectId, OTHER_VERSION_RESET)
-                Conversation(
+                Conversation.started(
                     ProviderHistory(project.provider),
                     pending = stored.pending?.text?.let { TurnInput(text = it) }
                 )
@@ -74,7 +74,7 @@ class AgentEngine(
 
             // A conversation from another provider can't be continued in this provider's format.
             stored.history.provider != project.provider ->
-                Conversation(ProviderHistory(project.provider))
+                Conversation.started(ProviderHistory(project.provider))
 
             else -> stored
         }
@@ -107,6 +107,11 @@ class AgentEngine(
                 // The network setting is announced the same way; the system prompt describes the default (off).
                 val sent = if (inputText != null) {
                     var announced = inputText
+                    // The system prompt describes no device, so every conversation is told of the phone, as is one
+                    // that another implementation told of another device. Added first, so it sits next to the text.
+                    if (conversation.formFactor != Conversation.PHONE) {
+                        announced = withPhoneFormFactor(announced)
+                    }
                     if (instructions != conversation.instructions) {
                         announced = withInstructions(instructions, announced)
                     }
@@ -114,10 +119,6 @@ class AgentEngine(
                     // So is the app's name, which also covers renames and existing conversations.
                     if (project.name != conversation.appName) {
                         announced = withAppName(project.name, announced)
-                    }
-                    // And the form factor, for a conversation another implementation told of another device.
-                    if (conversation.formFactor != Conversation.PHONE) {
-                        announced = withPhoneFormFactor(announced)
                     }
                     input.copy(text = announced)
                 } else {
@@ -325,13 +326,13 @@ class AgentEngine(
     private companion object {
         /** Shown to the user, and stored in the transcript, which other implementations may also show. */
         const val OTHER_VERSION_RESET =
-            "It was started by a version of Transmogrifier that this one can't continue."
+            "It was started by an earlier or later version of Transmogrifier, which this one can't continue."
     }
 
     private fun withPhoneFormFactor(text: String) =
-        "From now on this app runs on a phone, as the system prompt describes, replacing any " +
-            "earlier note about the device it runs on. Make sure its layout works on a narrow " +
-            "touch screen held in portrait.\n\n$text"
+        "This app runs on a phone, replacing any earlier note about the device it runs on. " +
+            "Design for a touch screen held in portrait: touch-friendly controls at least 44 px " +
+            "tall, no hover-only interactions, and layouts that fit the narrow screen width.\n\n$text"
 
     private fun withNetwork(allowed: Boolean, text: String) = if (allowed) {
         "The user turned on network access for their apps, overriding the system prompt: " +
