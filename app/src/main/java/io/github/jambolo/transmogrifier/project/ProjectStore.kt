@@ -96,7 +96,10 @@ enum class NoticeKind {
     /** The project was imported without its conversation; the model starts again from the current files. */
     IMPORTED_WITHOUT_CONVERSATION,
 
-    /** The user reset the conversation; the model starts again from the current files. */
+    /**
+     * The conversation was reset; the model starts again from the current files. Without a detail, the user asked for
+     * it; otherwise the detail says why.
+     */
     CONVERSATION_RESET
 }
 
@@ -105,6 +108,8 @@ enum class NoticeKind {
  * successfully yet (a turn that failed or was stopped resumes from it). [instructions] are the user's standing
  * instructions, [appName] the name the user gave the app, and [formFactor] the device the app runs on, as last
  * delivered in [history]; another implementation may have told the model of another form factor, such as `desktop`.
+ * [specMajorVersion] is the major version of the sharing specification the conversation was started under, which fixes
+ * its system prompt and tools.
  *
  * [unknownFields] holds the fields of `conversation.json` that this version doesn't know, written back unchanged; they
  * are kept only when it is read and written with [conversationFileSerializer], and go with the conversation when it
@@ -118,11 +123,15 @@ data class Conversation(
     val network: Boolean = false,
     val appName: String = "",
     val formFactor: String = PHONE,
+    val specMajorVersion: Int = SPEC_MAJOR_VERSION,
     @SerialName(UNKNOWN_FIELDS) val unknownFields: JsonObject = JsonObject(emptyMap())
 ) {
     companion object {
         /** The form factor of this app, and the one the system prompt describes. */
         const val PHONE = "phone"
+
+        /** The major version of `docs/sharing-specification.md` this app implements. */
+        const val SPEC_MAJOR_VERSION = 1
     }
 }
 
@@ -161,11 +170,12 @@ interface ProjectStore {
 
     /**
      * Forgets the conversation so the model starts again from the site's files; the site stays and the transcript
-     * gains a [NoticeKind.CONVERSATION_RESET] notice.
+     * gains a [NoticeKind.CONVERSATION_RESET] notice. [reason] is a sentence telling the user why, for a reset they
+     * didn't ask for.
      *
      * @throws IllegalArgumentException if the project does not exist.
      */
-    suspend fun resetConversation(id: ProjectId)
+    suspend fun resetConversation(id: ProjectId, reason: String? = null)
 
     fun transcript(id: ProjectId): Flow<List<TranscriptEntry>>
 

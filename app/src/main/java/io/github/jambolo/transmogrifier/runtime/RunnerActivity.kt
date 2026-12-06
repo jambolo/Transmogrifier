@@ -55,7 +55,11 @@ class RunnerActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Keeps this process's WebView data apart from any WebView in the main process. It throws once a
             // WebView exists, as after a restart in the same process.
-            runCatching { WebView.setDataDirectorySuffix("runner") }
+            try {
+                WebView.setDataDirectorySuffix("runner")
+            } catch (_: IllegalStateException) {
+                // Already set for this process.
+            }
         }
         enableEdgeToEdge()
 

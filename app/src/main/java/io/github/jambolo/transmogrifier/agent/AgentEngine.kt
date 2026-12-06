@@ -57,10 +57,27 @@ class AgentEngine(
             )
             return@flow
         }
-        // A conversation from another provider can't be continued in this provider's format.
-        var conversation = store.conversation(projectId)
-            ?.takeIf { it.history.provider == project.provider }
-            ?: Conversation(ProviderHistory(project.provider))
+        val stored = store.conversation(projectId)
+        var conversation = when {
+            stored == null -> Conversation(ProviderHistory(project.provider))
+
+            // Started under another major version of the sharing specification, so with another system prompt or
+            // tools: its history can't be sent, and only its unsent text carries over.
+            stored.specMajorVersion != Conversation.SPEC_MAJOR_VERSION -> {
+                // The user didn't ask for this reset, so the notice says why.
+                store.resetConversation(projectId, OTHER_VERSION_RESET)
+                Conversation(
+                    ProviderHistory(project.provider),
+                    pending = stored.pending?.text?.let { TurnInput(text = it) }
+                )
+            }
+
+            // A conversation from another provider can't be continued in this provider's format.
+            stored.history.provider != project.provider ->
+                Conversation(ProviderHistory(project.provider))
+
+            else -> stored
+        }
 
         val promptEntry = prompt?.let { TranscriptEntry.Prompt(it, fixErrors) }
         if (promptEntry != null) store.appendTranscript(projectId, promptEntry)
@@ -304,6 +321,12 @@ class AgentEngine(
         "The user named this app \"$name\", replacing any earlier name. Use exactly this name " +
             "wherever the app shows its name, such as the page title and main heading, and " +
             "don't make up another.\n\n$text"
+
+    private companion object {
+        /** Shown to the user, and stored in the transcript, which other implementations may also show. */
+        const val OTHER_VERSION_RESET =
+            "It was started by a version of Transmogrifier that this one can't continue."
+    }
 
     private fun withPhoneFormFactor(text: String) =
         "From now on this app runs on a phone, as the system prompt describes, replacing any " +

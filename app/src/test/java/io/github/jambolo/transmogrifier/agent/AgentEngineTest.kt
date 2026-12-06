@@ -276,6 +276,38 @@ class AgentEngineTest {
     }
 
     @Test
+    fun conversationFromAnotherMajorVersionStartsAgainWithItsUnsentText() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        // As imported from an implementation of a later major version, with another system prompt.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("old"))),
+                TurnInput(listOf(ToolResult("c1", "Wrote index.html", false)), "Unsent"),
+                appName = "App",
+                specMajorVersion = 2,
+                unknownFields = buildJsonObject { put("notes", "dropped") }
+            )
+        )
+        engine.generate(id, null).toList()
+
+        val request = requests.single()
+        assertEquals(0, request.history.items.size)
+        assertEquals(emptyList<ToolResult>(), request.input.toolResults)
+        // The new conversation announces the app's name again.
+        val text = request.input.text!!
+        assertTrue(text.startsWith("The user named this app \"App\""))
+        assertTrue(text.endsWith("\n\nUnsent"))
+        // The user didn't ask for the reset, so the notice says why.
+        val notice = store.transcript(id).first().first() as TranscriptEntry.Notice
+        assertEquals(NoticeKind.CONVERSATION_RESET, notice.kind)
+        assertTrue(notice.detail!!.contains("version of Transmogrifier"))
+        val conversation = store.conversation(id)!!
+        assertEquals(Conversation.SPEC_MAJOR_VERSION, conversation.specMajorVersion)
+        assertEquals(buildJsonObject { }, conversation.unknownFields)
+    }
+
+    @Test
     fun appNameIsSentOnceAndAgainAfterRename() = runTest {
         val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
         engine.generate(id, "A counter").toList()

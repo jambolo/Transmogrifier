@@ -425,8 +425,10 @@ private fun TranscriptItem(entry: TranscriptEntry) {
                     NoticeKind.IMPORTED_WITHOUT_CONVERSATION ->
                         stringResource(R.string.notice_imported_without_conversation)
 
-                    NoticeKind.CONVERSATION_RESET ->
-                        stringResource(R.string.notice_conversation_reset)
+                    // A reset the user didn't ask for says why, in its detail.
+                    NoticeKind.CONVERSATION_RESET -> entry.detail?.let {
+                        stringResource(R.string.notice_conversation_reset_because, it)
+                    } ?: stringResource(R.string.notice_conversation_reset)
                 },
                 style = MaterialTheme.typography.labelMedium,
                 fontStyle = FontStyle.Italic,

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- OkHttp stays on the version both LLM SDKs are built against (see libs.versions.toml):
+         moving the app to a newer major version would force it on the SDKs too. -->
+    <issue id="NewerVersionAvailable">
+        <ignore regexp="com\.squareup\.okhttp3:okhttp" />
+    </issue>
+</lint>

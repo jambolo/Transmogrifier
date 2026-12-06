@@ -14,7 +14,10 @@ val keystoreProps = rootProject.file("keystore.properties")
 android {
     namespace = "io.github.jambolo.transmogrifier"
     compileSdk {
-        version = release(37)
+        // Compose 1.13 needs 37.1 or later.
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {

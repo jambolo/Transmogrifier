@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -43,8 +47,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -363,7 +365,7 @@ private fun ConnectionCard(
     val label = connectionLabel(connection)
     val hint = connection.keyHint
     // Deliberately not rememberSaveable: a saved draft would put the key in the saved-state Bundle.
-    var draft by remember { mutableStateOf("") }
+    val draft = remember { TextFieldState() }
     var visible by remember { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
@@ -411,20 +413,17 @@ private fun ConnectionCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
+            OutlinedSecureTextField(
+                state = draft,
                 label = {
                     val text = if (hint == null) R.string.api_key else R.string.replace_key
                     Text(stringResource(text))
                 },
-                singleLine = true,
-                visualTransformation = if (visible) {
-                    VisualTransformation.None
+                textObfuscationMode = if (visible) {
+                    TextObfuscationMode.Visible
                 } else {
-                    PasswordVisualTransformation()
+                    TextObfuscationMode.Hidden
                 },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     TextButton(onClick = { visible = !visible }) {
                         Text(stringResource(if (visible) R.string.hide else R.string.show))
@@ -438,10 +437,10 @@ private fun ConnectionCard(
             ) {
                 Button(
                     onClick = {
-                        actions.onSaveKey(id, draft)
-                        draft = ""
+                        actions.onSaveKey(id, draft.text.toString())
+                        draft.clearText()
                     },
-                    enabled = draft.isNotBlank()
+                    enabled = draft.text.isNotBlank()
                 ) { Text(stringResource(R.string.save)) }
                 // A server may need no key, so it can be checked without one.
                 OutlinedButton(
@@ -730,7 +729,11 @@ private fun ServerDialog(
 private fun connectionProblemMessage(problem: ConnectionProblem): String = when (problem) {
     ConnectionProblem.NAME_MISSING -> stringResource(R.string.server_name_missing)
     ConnectionProblem.NAME_TOO_LONG ->
-        stringResource(R.string.server_name_too_long, Connection.MAX_NAME_LENGTH)
+        pluralStringResource(
+            R.plurals.server_name_too_long,
+            Connection.MAX_NAME_LENGTH,
+            Connection.MAX_NAME_LENGTH
+        )
     ConnectionProblem.NAME_TAKEN -> stringResource(R.string.server_name_taken)
     ConnectionProblem.BAD_ADDRESS -> stringResource(R.string.server_address_invalid)
     ConnectionProblem.FIXED, ConnectionProblem.UNKNOWN ->

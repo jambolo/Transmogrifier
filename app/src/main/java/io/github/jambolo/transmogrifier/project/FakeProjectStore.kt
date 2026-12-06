@@ -64,10 +64,10 @@ class FakeProjectStore(
         withContext(Dispatchers.IO) { File(root, id.value).deleteRecursively() }
     }
 
-    override suspend fun resetConversation(id: ProjectId) {
+    override suspend fun resetConversation(id: ProjectId, reason: String?) {
         require(id in projects.value) { "Unknown project $id" }
         conversations.update { it - id }
-        appendTranscript(id, TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET))
+        appendTranscript(id, TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET, reason))
     }
 
     override fun transcript(id: ProjectId): Flow<List<TranscriptEntry>> =
