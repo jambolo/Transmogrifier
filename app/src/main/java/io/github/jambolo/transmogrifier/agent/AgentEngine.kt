@@ -3,7 +3,6 @@ package io.github.jambolo.transmogrifier.agent
 import io.github.jambolo.transmogrifier.llm.LlmException
 import io.github.jambolo.transmogrifier.llm.LlmProvider
 import io.github.jambolo.transmogrifier.llm.ProviderHistory
-import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.StopReason
 import io.github.jambolo.transmogrifier.llm.ToolResult
 import io.github.jambolo.transmogrifier.llm.TurnEvent
@@ -14,6 +13,7 @@ import io.github.jambolo.transmogrifier.project.NoticeKind
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectStore
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -30,11 +30,13 @@ import kotlinx.coroutines.withContext
  *
  * The conversation is saved before every turn with the input about to be sent as `pending`, so a stopped or failed
  * generation can resume, and the history only grows by complete turns.
+ *
+ * [connect] makes the adapter that reaches a connection.
  */
 class AgentEngine(
     private val store: ProjectStore,
     private val settingsRepository: SettingsRepository,
-    private val providers: Map<ProviderId, LlmProvider>,
+    private val connect: (Connection) -> LlmProvider,
     private val retryDelaysSeconds: List<Int> = listOf(2, 5, 15),
     private val systemPrompt: String = AgentPrompt.SYSTEM
 ) : GenerationEngine {
@@ -45,8 +47,9 @@ class AgentEngine(
     ): Flow<GenerationEvent> = flow {
         val project = store.project(projectId).first() ?: return@flow
         val settings = settingsRepository.settings.first()
-        val provider = providers[project.provider] ?: run {
-            // A project from a provider that has since been disabled.
+        val connection = settings.connectionFor(project.provider, project.connection)
+        val provider = connection?.let(connect) ?: run {
+            // The project's connection was removed or saved on another install, or its provider is disabled.
             prompt?.let { store.appendTranscript(projectId, TranscriptEntry.Prompt(it, fixErrors)) }
             store.appendTranscript(
                 projectId,
@@ -54,10 +57,27 @@ class AgentEngine(
             )
             return@flow
         }
-        // A conversation from another provider can't be continued in this provider's format.
-        var conversation = store.conversation(projectId)
-            ?.takeIf { it.history.provider == project.provider }
-            ?: Conversation(ProviderHistory(project.provider))
+        val stored = store.conversation(projectId)
+        var conversation = when {
+            stored == null -> Conversation.started(ProviderHistory(project.provider))
+
+            // Started under another major version of the sharing specification, so with another system prompt or
+            // tools: its history can't be sent, and only its unsent text carries over.
+            stored.specMajorVersion != Conversation.SPEC_MAJOR_VERSION -> {
+                // The user didn't ask for this reset, so the notice says why.
+                store.resetConversation(projectId, OTHER_VERSION_RESET)
+                Conversation.started(
+                    ProviderHistory(project.provider),
+                    pending = stored.pending?.text?.let { TurnInput(text = it) }
+                )
+            }
+
+            // A conversation from another provider can't be continued in this provider's format.
+            stored.history.provider != project.provider ->
+                Conversation.started(ProviderHistory(project.provider))
+
+            else -> stored
+        }
 
         val promptEntry = prompt?.let { TranscriptEntry.Prompt(it, fixErrors) }
         if (promptEntry != null) store.appendTranscript(projectId, promptEntry)
@@ -87,6 +107,11 @@ class AgentEngine(
                 // The network setting is announced the same way; the system prompt describes the default (off).
                 val sent = if (inputText != null) {
                     var announced = inputText
+                    // The system prompt describes no device, so every conversation is told of the phone, as is one
+                    // that another implementation told of another device. Added first, so it sits next to the text.
+                    if (conversation.formFactor != Conversation.PHONE) {
+                        announced = withPhoneFormFactor(announced)
+                    }
                     if (instructions != conversation.instructions) {
                         announced = withInstructions(instructions, announced)
                     }
@@ -111,19 +136,15 @@ class AgentEngine(
                 val turn = runTurnWithRetries(provider, request)
                 // A turn refused before any output leaves the history, and so the instructions, unchanged.
                 val appended = turn.completed.history.items.size > conversation.history.items.size
-                conversation = Conversation(
-                    turn.completed.history,
-                    instructions = if (inputText != null && appended) {
-                        instructions
-                    } else {
-                        conversation.instructions
-                    },
-                    network = if (inputText != null && appended) network else conversation.network,
-                    appName = if (inputText != null && appended) {
-                        project.name
-                    } else {
-                        conversation.appName
-                    }
+                val delivered = inputText != null && appended
+                // A copy, so fields this version doesn't know stay with the conversation.
+                conversation = conversation.copy(
+                    history = turn.completed.history,
+                    pending = null,
+                    instructions = if (delivered) instructions else conversation.instructions,
+                    network = if (delivered) network else conversation.network,
+                    appName = if (delivered) project.name else conversation.appName,
+                    formFactor = if (delivered) Conversation.PHONE else conversation.formFactor
                 )
                 store.saveConversation(projectId, conversation)
                 if (turn.text.isNotBlank()) {
@@ -301,6 +322,17 @@ class AgentEngine(
         "The user named this app \"$name\", replacing any earlier name. Use exactly this name " +
             "wherever the app shows its name, such as the page title and main heading, and " +
             "don't make up another.\n\n$text"
+
+    private companion object {
+        /** Shown to the user, and stored in the transcript, which other implementations may also show. */
+        const val OTHER_VERSION_RESET =
+            "It was started by an earlier or later version of Transmogrifier, which this one can't continue."
+    }
+
+    private fun withPhoneFormFactor(text: String) =
+        "This app runs on a phone, replacing any earlier note about the device it runs on. " +
+            "Design for a touch screen held in portrait: touch-friendly controls at least 44 px " +
+            "tall, no hover-only interactions, and layouts that fit the narrow screen width.\n\n$text"
 
     private fun withNetwork(allowed: Boolean, text: String) = if (allowed) {
         "The user turned on network access for their apps, overriding the system prompt: " +

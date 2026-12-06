@@ -3,6 +3,7 @@ package io.github.jambolo.transmogrifier.agent
 import io.github.jambolo.transmogrifier.llm.LlmException
 import io.github.jambolo.transmogrifier.llm.LlmProvider
 import io.github.jambolo.transmogrifier.llm.ModelInfo
+import io.github.jambolo.transmogrifier.llm.ProviderHistory
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.StopReason
 import io.github.jambolo.transmogrifier.llm.ToolResult
@@ -10,10 +11,12 @@ import io.github.jambolo.transmogrifier.llm.TurnEvent
 import io.github.jambolo.transmogrifier.llm.TurnInput
 import io.github.jambolo.transmogrifier.llm.TurnRequest
 import io.github.jambolo.transmogrifier.llm.Usage
+import io.github.jambolo.transmogrifier.project.Conversation
 import io.github.jambolo.transmogrifier.project.FileProjectStore
 import io.github.jambolo.transmogrifier.project.NoticeKind
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.FakeSettingsRepository
 import io.github.jambolo.transmogrifier.settings.Settings
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,6 +44,7 @@ class AgentEngineTest {
 
     private val store by lazy { FileProjectStore(temp.root) }
     private val requests = mutableListOf<TurnRequest>()
+    private val connected = mutableListOf<Connection>()
 
     /** A provider driven by a script: each turn's events are computed from the request. */
     private inner class ScriptedProvider(val script: suspend (TurnRequest) -> List<TurnEvent>) :
@@ -73,9 +79,10 @@ class AgentEngineTest {
         val engine = AgentEngine(
             store,
             settingsRepository,
-            mapOf(
-                ProviderId.ANTHROPIC to provider
-            ),
+            { connection ->
+                connected += connection
+                provider
+            },
             listOf(1, 1)
         )
         return engine to store.create("App", ProviderId.ANTHROPIC, "m").id
@@ -181,6 +188,22 @@ class AgentEngineTest {
     }
 
     @Test
+    fun resetConversationStartsAgainWithTheAppName() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        engine.generate(id, "A counter").toList()
+        engine.generate(id, "Make it blue").toList()
+        store.resetConversation(id)
+        engine.generate(id, "Add a reset").toList()
+
+        assertEquals(listOf(0, 2, 0), requests.map { it.history.items.size })
+        val texts = requests.map { it.input.text!! }
+        // The name rides on the first text of each conversation.
+        assertTrue(texts[0].startsWith("The user named this app \"App\""))
+        assertEquals("Make it blue", texts[1])
+        assertTrue(texts[2].startsWith("The user named this app \"App\""))
+    }
+
+    @Test
     fun instructionsAreSentOnceAndAgainWhenChanged() = runTest {
         val settings = FakeSettingsRepository(Settings(appInstructions = " Use large text. "))
         val (engine, id) = engine(
@@ -224,6 +247,102 @@ class AgentEngineTest {
         assertEquals("Make it blue", texts[2])
         assertTrue(texts[3].startsWith("The user turned network access for their apps off"))
         assertTrue(requests.all { it.systemPrompt == AgentPrompt.SYSTEM })
+    }
+
+    @Test
+    fun phoneIsAnnouncedOnceToANewConversation() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        engine.generate(id, "A counter").toList()
+        engine.generate(id, "Make it blue").toList()
+
+        val texts = requests.map { it.input.text!! }
+        // The app's name comes first and the device next to the user's text.
+        assertTrue(texts[0].startsWith("The user named this app \"App\""))
+        assertTrue(texts[0].contains("\n\nThis app runs on a phone"))
+        assertTrue(texts[0].endsWith("\n\nA counter"))
+        assertEquals("Make it blue", texts[1])
+        assertEquals(Conversation.PHONE, store.conversation(id)!!.formFactor)
+    }
+
+    @Test
+    fun phoneIsAnnouncedToAConversationFromAnotherFormFactor() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        val unknown = buildJsonObject { put("notes", "kept") }
+        // As imported from a desktop implementation's backup.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC),
+                appName = "App",
+                formFactor = "desktop",
+                specMajorVersion = Conversation.SPEC_MAJOR_VERSION,
+                unknownFields = unknown
+            )
+        )
+        engine.generate(id, "Make it bigger").toList()
+        engine.generate(id, "Make it blue").toList()
+
+        val texts = requests.map { it.input.text!! }
+        assertTrue(texts[0].startsWith("This app runs on a phone"))
+        assertTrue(texts[0].endsWith("\n\nMake it bigger"))
+        assertEquals("Make it blue", texts[1])
+        val conversation = store.conversation(id)!!
+        assertEquals(Conversation.PHONE, conversation.formFactor)
+        assertEquals(unknown, conversation.unknownFields)
+    }
+
+    @Test
+    fun conversationFromAnotherMajorVersionStartsAgainWithItsUnsentText() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        // As imported from an implementation of a later major version, with another system prompt.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("old"))),
+                TurnInput(listOf(ToolResult("c1", "Wrote index.html", false)), "Unsent"),
+                appName = "App",
+                formFactor = Conversation.PHONE,
+                specMajorVersion = Conversation.SPEC_MAJOR_VERSION + 1,
+                unknownFields = buildJsonObject { put("notes", "dropped") }
+            )
+        )
+        engine.generate(id, null).toList()
+
+        val request = requests.single()
+        assertEquals(0, request.history.items.size)
+        assertEquals(emptyList<ToolResult>(), request.input.toolResults)
+        // The new conversation announces the app's name and device again.
+        val text = request.input.text!!
+        assertTrue(text.startsWith("The user named this app \"App\""))
+        assertTrue(text.contains("\n\nThis app runs on a phone"))
+        assertTrue(text.endsWith("\n\nUnsent"))
+        // The user didn't ask for the reset, so the notice says why.
+        val notice = store.transcript(id).first().first() as TranscriptEntry.Notice
+        assertEquals(NoticeKind.CONVERSATION_RESET, notice.kind)
+        assertTrue(notice.detail!!.contains("version of Transmogrifier"))
+        val conversation = store.conversation(id)!!
+        assertEquals(Conversation.SPEC_MAJOR_VERSION, conversation.specMajorVersion)
+        assertEquals(buildJsonObject { }, conversation.unknownFields)
+    }
+
+    @Test
+    fun conversationFromAnEarlierMajorVersionIsResetToo() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        // Saved before this major version: the field is absent or 1, and the history used the phone prompt.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC, listOf(JsonPrimitive("old"))),
+                appName = "App",
+                formFactor = Conversation.PHONE
+            )
+        )
+        engine.generate(id, "Make it blue").toList()
+
+        assertEquals(0, requests.single().history.items.size)
+        val notice = store.transcript(id).first().first() as TranscriptEntry.Notice
+        assertEquals(NoticeKind.CONVERSATION_RESET, notice.kind)
+        assertEquals(Conversation.SPEC_MAJOR_VERSION, store.conversation(id)!!.specMajorVersion)
     }
 
     @Test
@@ -285,10 +404,26 @@ class AgentEngineTest {
     }
 
     @Test
-    fun projectOfDisabledProviderIsReported() = runTest {
-        val (engine, _) = engine(ScriptedProvider { error("Must not run") })
-        val id = store.create("Old", ProviderId.OPENAI, "m").id
+    fun projectUsesItsOwnConnection() = runTest {
+        val settings = Settings().addingServer("Ollama", "http://10.0.0.2:11434/v1", id = "local")
+            .addingServer("Groq", "https://api.groq.com/openai/v1", id = "groq")
+        val (engine, _) = engine(
+            ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) },
+            settings
+        )
+        val id = store.create("Local", ProviderId.OPENAI_COMPATIBLE, "qwen3", "groq").id
         engine.generate(id, "Go").toList()
+        assertEquals(listOf("groq"), connected.map { it.id })
+        assertEquals("qwen3", requests.single().model)
+    }
+
+    @Test
+    fun projectWithoutItsConnectionIsReported() = runTest {
+        val (engine, _) = engine(ScriptedProvider { error("Must not run") })
+        // A server saved on another install, or since removed.
+        val id = store.create("Old", ProviderId.OPENAI_COMPATIBLE, "m", "gone").id
+        engine.generate(id, "Go").toList()
+        assertEquals(emptyList<Connection>(), connected)
         assertEquals(
             listOf(
                 TranscriptEntry.Prompt("Go"),

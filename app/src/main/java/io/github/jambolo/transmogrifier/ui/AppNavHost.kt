@@ -37,8 +37,7 @@ fun AppNavHost(container: AppContainer) {
     LaunchedEffect(Unit) {
         if (!firstRunChecked) {
             firstRunChecked = true
-            val hints = container.settingsRepository.settings.first().apiKeyHints
-            if (hints.keys.none { it.enabled }) {
+            if (container.settingsRepository.settings.first().readyConnections.isEmpty()) {
                 navController.navigate(Destination.Settings)
             }
         }

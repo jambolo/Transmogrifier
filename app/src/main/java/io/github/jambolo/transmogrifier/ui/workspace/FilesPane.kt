@@ -83,20 +83,18 @@ fun FilesPane(
         items(treeRows(files)) { row ->
             val indent = Modifier.padding(start = (16 * row.depth).dp)
             when (row) {
-                is TreeRow.Directory -> ListItem(
-                    headlineContent = {
-                        Text("${row.name}/", style = MaterialTheme.typography.titleSmall)
-                    },
-                    modifier = indent
-                )
+                is TreeRow.Directory -> ListItem(modifier = indent) {
+                    Text("${row.name}/", style = MaterialTheme.typography.titleSmall)
+                }
 
                 is TreeRow.File -> ListItem(
-                    headlineContent = { Text(row.entry.path.substringAfterLast('/')) },
                     trailingContent = {
                         Text(Formatter.formatShortFileSize(context, row.entry.sizeBytes))
                     },
                     modifier = Modifier.clickable { onOpenFile(row.entry.path) }.then(indent)
-                )
+                ) {
+                    Text(row.entry.path.substringAfterLast('/'))
+                }
             }
         }
     }

@@ -3,7 +3,6 @@
 
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
-    <string name="clear">Clear</string>
     <string name="close">Close</string>
     <string name="delete">Delete app</string>
     <string name="hide">Hide</string>
@@ -17,8 +16,12 @@
 
     <string name="provider_anthropic">Claude</string>
     <string name="provider_openai">ChatGPT</string>
+    <string name="provider_gemini">Gemini</string>
+    <string name="provider_openai_compatible">OpenAI-compatible</string>
     <string name="key_source_anthropic">Anthropic</string>
     <string name="key_source_openai">OpenAI</string>
+    <string name="key_source_gemini">Google AI Studio</string>
+    <string name="key_source_server">the service</string>
     <string name="effort_low">Low</string>
     <string name="effort_medium">Medium</string>
     <string name="effort_high">High</string>
@@ -32,6 +35,32 @@
     <string name="just_now">just now</string>
     <string name="delete_app_title">Delete “%1$s”?</string>
     <string name="delete_app_body">This removes the app, its files, and its conversation from this device. This can\'t be undone.</string>
+    <string name="more_options">More options for %1$s</string>
+    <string name="more">More options</string>
+    <string name="export_site">Export app files</string>
+    <string name="back_up">Back up</string>
+    <string name="import_app">Import app</string>
+    <string name="backup_file_name">%1$s backup.zip</string>
+    <string name="share_export">Share or save the app</string>
+    <string name="export_failed">Couldn\'t save the file: %1$s</string>
+    <string name="import_failed">Couldn\'t import the app: %1$s</string>
+    <string name="import_conversation_title">Import “%1$s” with its conversation?</string>
+    <string name="import_conversation_body">With the conversation, your AI service remembers how the app was made. Without it, your AI service starts again from the app\'s files. If changes fail after importing with the conversation, import again without it.</string>
+    <string name="import_with_conversation">With conversation</string>
+    <string name="import_without_conversation">Without</string>
+    <string name="import_service_title">Import “%1$s”</string>
+    <string name="import_service_body">This zip holds only the app\'s files, so it doesn\'t say which AI service made it. Choose the service and model that will change it.</string>
+    <string name="import_app_confirm">Import</string>
+    <string name="reset_conversation">Reset conversation</string>
+    <string name="change_service">Change AI service</string>
+    <string name="choose_service">Choose AI service</string>
+    <string name="change_service_title">AI service for “%1$s”</string>
+    <string name="change_service_body">The app and its files are kept. The conversation continues, unless the new service is a different kind (Claude, ChatGPT, Gemini, or an OpenAI-compatible server), which resets it.</string>
+    <string name="change_service_resets">This is a different kind of service, so the conversation will be reset. Your AI service starts again from the app\'s files.</string>
+    <string name="change_service_none">No AI service is ready. Set one up in Settings first.</string>
+    <string name="reset_conversation_title">Reset the conversation of “%1$s”?</string>
+    <string name="reset_conversation_body">Your AI service forgets how the app was made and starts again from its files. The app, its files, and the chat history you see stay. Use this when requests outgrow your AI service\'s limits or changes keep going wrong.</string>
+    <string name="reset_conversation_confirm">Reset</string>
 
     <!-- Workspace -->
     <string name="provider_model">%1$s · %2$s</string>
@@ -51,7 +80,11 @@
     <string name="notice_truncated">The reply was too long to finish. Ask for a smaller change or adjust the limit in Settings.</string>
     <string name="notice_refused">The AI service couldn\'t help with this request. Try a different description.</string>
     <string name="notice_auth_failed">Your AI service couldn\'t accept this key. Check it in Settings.</string>
-    <string name="notice_provider_unavailable">This app\'s AI service isn\'t available in this version, so the app can\'t be changed.</string>
+    <string name="notice_provider_unavailable">This app\'s AI service isn\'t set up on this device. Choose an AI service to keep changing the app.</string>
+    <string name="notice_imported_without_conversation">Imported without its conversation. Your AI service starts again from the app\'s files.</string>
+    <string name="notice_conversation_reset">Conversation reset. Your AI service starts again from the app\'s files.</string>
+    <!-- A reset the user didn't ask for; %1$s is a sentence saying why. -->
+    <string name="notice_conversation_reset_because">Conversation reset. %1$s Your AI service starts again from the app\'s files.</string>
     <string name="continue_generation">Continue</string>
     <string name="open_settings">Open settings</string>
     <plurals name="retrying">
@@ -88,6 +121,39 @@
     <string name="api_key">API key</string>
     <string name="replace_key">Replace key</string>
     <string name="key_missing">No key saved</string>
+    <string name="key_missing_server">No key saved. A local server usually doesn\'t need one.</string>
+    <string name="clear_key">Clear key</string>
+    <string name="service_ready">Ready</string>
+    <string name="service_needs_model">Needs a model</string>
+    <string name="service_not_set_up">Not set up</string>
+    <string name="service_per_app">You choose the service and model for each app when you make it.</string>
+    <string name="add_server">Add a service or local model</string>
+    <string name="add_server_help">Any hosted service or local model server that accepts OpenAI\'s chat completions format. Choose one to fill in its name and address, or enter your own. The model must support tool calling.</string>
+    <string name="hosted_presets">Hosted services</string>
+    <string name="local_presets">Local models</string>
+    <string name="server_name">Name</string>
+    <string name="server_address">Server address</string>
+    <string name="server_address_help">Where requests are sent. It usually ends in /v1. For a server on another computer, replace localhost with that computer\'s address on your network.</string>
+    <string name="server_help">Save an API key if the service needs one, then check the connection and choose a model that supports tool calling.</string>
+    <string name="server_name_missing">Enter a name for the service.</string>
+    <plurals name="server_name_too_long">
+        <item quantity="one">Use a name of at most %1$d character.</item>
+        <item quantity="other">Use a name of at most %1$d characters.</item>
+    </plurals>
+    <string name="server_name_taken">Another service already has this name.</string>
+    <string name="server_address_invalid">Enter a web address that starts with http:// or https://.</string>
+    <string name="server_change_failed">This service can\'t be changed.</string>
+    <string name="edit_server">Edit</string>
+    <string name="edit_server_title">Edit “%1$s”</string>
+    <string name="remove_server">Remove</string>
+    <string name="remove_server_title">Remove “%1$s”?</string>
+    <string name="remove_server_body">Its address and key are forgotten. Apps made with it keep their files, and need another AI service before they can be changed.</string>
+    <plurals name="server_test_passed">
+        <item quantity="one">Connected. The server has %1$d model.</item>
+        <item quantity="other">Connected. The server has %1$d models.</item>
+    </plurals>
+    <string name="model_help">Check the connection to choose from the models you can use.</string>
+    <string name="model_needed">Check the connection to choose from the server\'s models, or type a model\'s name.</string>
     <string name="key_saved">Saved key ending in …%1$s</string>
     <string name="key_testing">Checking connection…</string>
     <plurals name="key_test_passed">
@@ -108,8 +174,8 @@
     <string name="key_error_network">The connection to %1$s failed. Check your connection and try again.</string>
     <string name="key_error_detail">Error %1$d: %2$s</string>
     <string name="key_error_code">Error %1$d</string>
-    <string name="default_provider">AI service for new apps</string>
-    <string name="default_provider_help">Each app keeps the service it was made with.</string>
+    <string name="ai_service">AI service</string>
+    <string name="model">Model</string>
     <string name="default_model">Model for new apps</string>
     <string name="effort">Thinking effort</string>
     <string name="limits">Limits</string>
@@ -137,7 +203,7 @@
     <string name="prompt_scorekeeper">A scorekeeper for two teams, with big plus and minus buttons.</string>
     <string name="prompt_packing">A packing checklist for a weekend away. Let me add and check off items.</string>
     <string name="prompt_lunch">A lunch picker. I\'ll enter the choices, and it picks one at random.</string>
-    <string name="setup_disclosure">You\'ll need an API key from your AI service. Creating and changing apps is billed to that account. A chat subscription doesn\'t include this API usage.</string>
+    <string name="setup_disclosure">Most AI services need an API key and bill that account for creating and changing apps. A chat subscription doesn\'t include this API usage. A model running on your own computer is free to use.</string>
     <string name="api_key_help">A connection key from %1$s. Paste it here to let Transmogrifier make and change apps.</string>
     <string name="advanced_settings">Advanced settings</string>
     <string name="hide_advanced_settings">Hide advanced settings</string>
@@ -145,7 +211,7 @@
     <string name="app_network_label">Let apps use the network</string>
     <string name="app_network_help">Apps can then load data, images, and media from other secure (https) websites. Scripts, styles, and fonts from other sites stay blocked. Off by default; applies the next time you run an app. Your AI service still avoids network calls unless you ask for them.</string>
     <string name="advanced_help">Choose how your AI service works. The defaults are ready to use.</string>
-    <string name="effort_help">More thinking can take longer and cost more.</string>
-    <string name="limits_help">These limits control how much work each request can do. They are not spending limits.</string>
+    <string name="effort_help">More thinking can take longer and cost more. OpenAI-compatible services and local models use their own setting.</string>
+    <string name="limits_help">These limits control how much work each request can do. They are not spending limits. OpenAI-compatible services and local models set their own reply limit.</string>
     <string name="fix_disclosure">Sends error details and relevant app context to your AI service. Usage charges apply.</string>
 </resources>

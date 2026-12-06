@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Projects on disk: `<root>/<id>/` holds `project.json`, `transcript.jsonl` (one entry per line, appended),
@@ -37,10 +38,16 @@ class FileProjectStore(
     override fun project(id: ProjectId): Flow<Project?> =
         loadedProjects().map { it[id] }.distinctUntilChanged()
 
-    override suspend fun create(name: String, provider: ProviderId, model: String): Project {
+    override suspend fun create(
+        name: String,
+        provider: ProviderId,
+        model: String,
+        connection: String?,
+        unknownFields: JsonObject
+    ): Project {
         val now = clock()
-        val project =
-            Project(ProjectId(UUID.randomUUID().toString()), name, provider, model, now, now)
+        val id = ProjectId(UUID.randomUUID().toString())
+        val project = Project(id, name, provider, model, now, now, connection, unknownFields)
         io {
             dir(project.id).mkdirs()
             writeProject(project)
@@ -52,10 +59,33 @@ class FileProjectStore(
         touch(id) { it.copy(name = name) }
     }
 
+    override suspend fun setService(
+        id: ProjectId,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ) {
+        val reset = io {
+            require(dir(id).isDirectory) { "Unknown project $id" }
+            touch(id) { it.copy(provider = provider, model = model, connection = connection) }
+            readConversation(id)?.let { it.history.provider != provider } == true
+        }
+        if (reset) resetConversation(id)
+    }
+
     override suspend fun delete(id: ProjectId) = io {
         dir(id).deleteRecursively()
         projects.update { it?.minus(id) }
         transcripts.update { it - id }
+    }
+
+    override suspend fun resetConversation(id: ProjectId, reason: String?) {
+        io {
+            require(dir(id).isDirectory) { "Unknown project $id" }
+            val file = File(dir(id), CONVERSATION)
+            check(!file.exists() || file.delete()) { "Could not delete $file" }
+        }
+        appendTranscript(id, TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET, reason))
     }
 
     override fun transcript(id: ProjectId): Flow<List<TranscriptEntry>> = transcripts
@@ -85,7 +115,7 @@ class FileProjectStore(
         }
         writeAtomically(
             File(dir(id), CONVERSATION),
-            json.encodeToString(Conversation.serializer(), conversation)
+            json.encodeToString(conversationFileSerializer, conversation)
         )
     }
 
@@ -111,7 +141,7 @@ class FileProjectStore(
     private fun readAllProjects(): Map<ProjectId, Project> = root.listFiles().orEmpty()
         .mapNotNull { dir ->
             runCatching {
-                json.decodeFromString(Project.serializer(), File(dir, PROJECT).readText())
+                json.decodeFromString(projectFileSerializer, File(dir, PROJECT).readText())
             }.getOrNull()
         }
         .associateBy { it.id }
@@ -133,10 +163,7 @@ class FileProjectStore(
     private fun readConversation(id: ProjectId): Conversation? {
         val file = File(dir(id), CONVERSATION)
         return if (file.isFile) {
-            json.decodeFromString(
-                Conversation.serializer(),
-                file.readText()
-            )
+            json.decodeFromString(conversationFileSerializer, file.readText())
         } else {
             null
         }
@@ -150,7 +177,7 @@ class FileProjectStore(
     private fun writeProject(project: Project) {
         writeAtomically(
             File(dir(project.id), PROJECT),
-            json.encodeToString(Project.serializer(), project)
+            json.encodeToString(projectFileSerializer, project)
         )
         projects.update { (it ?: emptyMap()) + (project.id to project) }
     }

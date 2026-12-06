@@ -9,12 +9,15 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The system prompt and tools. Both must stay byte-identical between requests: they form the cached prompt prefix,
- * and Claude's thinking blocks are only valid while the prefix is unchanged.
+ * The system prompt and tools, as sections 2 and 3 of `docs/sharing-specification.md` define them. Both must stay
+ * byte-identical between requests: they form the cached prompt prefix, and Claude's thinking blocks are only valid
+ * while the prefix is unchanged. Changing either is a new major version of the specification.
+ *
+ * The prompt describes no device; the engine tells the model it runs on a phone in the first user text.
  */
 object AgentPrompt {
     val SYSTEM = """
-        You build small browser apps that run inside an Android app's built-in browser. The user describes an app or a
+        You build small browser apps. The user describes an app or a
         change in plain language; you implement it by editing the app's files with the tools provided.
 
         The app is a static site:
@@ -24,8 +27,8 @@ object AgentPrompt {
         - Allowed file types: .html, .css, .js, .mjs, .json, .svg, .txt, .md. Keep files small and focused.
         - Persist user data in localStorage.
 
-        Design for a phone held in portrait: touch-friendly controls at least 44 px tall, readable text, no hover-only
-        interactions, and layouts that fit the screen width. Respect prefers-color-scheme. Don't use alert(), confirm(),
+        Design for the device that the user's messages describe, with readable text and layouts that fit the available
+        width. Respect prefers-color-scheme. Don't use alert(), confirm(),
         or prompt() as part of the app's flow; build the UI in the page instead.
 
         Work in small steps and keep index.html runnable after every change. Read a file before editing it unless you

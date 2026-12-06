@@ -70,6 +70,8 @@ internal class SpeechBridge(context: Context) {
         waiting.clear()
     }
 
+    // A reply proxy comes only from the listener install() added, which needs WEB_MESSAGE_LISTENER.
+    @SuppressLint("RequiresFeature")
     private fun onRequest(data: String?, proxy: JavaScriptReplyProxy) {
         val request = data?.let {
             runCatching { json.decodeFromString(Request.serializer(), it) }.getOrNull()
@@ -153,6 +155,8 @@ internal class SpeechBridge(context: Context) {
     }
 
     private class Utterance(val proxy: JavaScriptReplyProxy, val id: Long) {
+        // A reply proxy comes only from the listener install() added, which needs WEB_MESSAGE_LISTENER.
+        @SuppressLint("RequiresFeature")
         fun reply(type: String, error: String? = null, charIndex: Int = 0, charLength: Int = 0) =
             proxy.postMessage(
                 buildJsonObject {

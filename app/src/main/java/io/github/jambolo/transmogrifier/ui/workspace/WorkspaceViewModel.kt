@@ -13,6 +13,7 @@ import io.github.jambolo.transmogrifier.project.ProjectStore
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
 import io.github.jambolo.transmogrifier.project.Workspace
 import io.github.jambolo.transmogrifier.project.WorkspaceResult
+import io.github.jambolo.transmogrifier.settings.Connection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -111,6 +112,14 @@ class WorkspaceViewModel(
     /** The project if its app has been built, or null. */
     suspend fun builtProject(): Project? = store.project(projectId).first()
         ?.takeIf { workspace()?.listFiles().orEmpty().isNotEmpty() }
+
+    /** Moves the app to [connection] and [model]; a different provider resets its conversation. */
+    fun changeService(connection: Connection, model: String) {
+        if (generating.value) return
+        viewModelScope.launch {
+            store.setService(projectId, connection.protocol, model, connection.reference)
+        }
+    }
 
     fun openFile(path: String?) {
         savedStateHandle[OPEN_FILE] = path

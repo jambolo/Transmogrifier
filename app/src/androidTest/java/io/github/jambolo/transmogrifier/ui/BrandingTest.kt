@@ -27,7 +27,9 @@ import io.github.jambolo.transmogrifier.project.Project
 import io.github.jambolo.transmogrifier.project.ProjectId
 import io.github.jambolo.transmogrifier.project.ProjectSummary
 import io.github.jambolo.transmogrifier.project.TranscriptEntry
+import io.github.jambolo.transmogrifier.settings.Settings
 import io.github.jambolo.transmogrifier.ui.projects.ProjectsScreen
+import io.github.jambolo.transmogrifier.ui.settings.ConnectionActions
 import io.github.jambolo.transmogrifier.ui.settings.SettingsScreen
 import io.github.jambolo.transmogrifier.ui.settings.SettingsUiState
 import io.github.jambolo.transmogrifier.ui.theme.TransmogrifierTheme
@@ -61,8 +63,9 @@ class BrandingTest {
             TransmogrifierTheme(darkTheme = false) {
                 ProjectsScreen(
                     listOf(app),
+                    Settings(),
                     onOpen = { opened = it },
-                    onCreate = {},
+                    onCreate = { _, _, _ -> },
                     onRename = { _, name -> renamed = name },
                     onDelete = { deleted = it },
                     onSettings = {}
@@ -141,11 +144,7 @@ class BrandingTest {
                 SettingsScreen(
                     SettingsUiState(),
                     onBack = {},
-                    onSaveKey = { _, _ -> },
-                    onClearKey = {},
-                    onTestKey = {},
-                    onDefaultProvider = {},
-                    onDefaultModel = { _, _ -> },
+                    connectionActions = ConnectionActions(),
                     onEffort = {},
                     onMaxToolIterations = { steps = it },
                     onMaxOutputTokens = {},
@@ -172,8 +171,9 @@ class BrandingTest {
                 TransmogrifierTheme(darkTheme = false) {
                     ProjectsScreen(
                         emptyList(),
+                        Settings(),
                         {},
-                        { created = it },
+                        { name, _, _ -> created = name },
                         { _, _ -> },
                         {},
                         {}
@@ -183,7 +183,8 @@ class BrandingTest {
         }
         screenshot("large-text")
         compose.onNodeWithContentDescription("New app").assertIsDisplayed().performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement(" Weekend away ")
+        compose.onNode(hasSetTextAction() and hasText("App name"))
+            .performTextReplacement(" Weekend away ")
         compose.onNodeWithText("OK").performClick()
         assertEquals("Weekend away", created)
     }
@@ -192,7 +193,7 @@ class BrandingTest {
     fun darkShelfKeepsPrimaryActionsVisible() {
         compose.setContent {
             TransmogrifierTheme(darkTheme = true) {
-                ProjectsScreen(listOf(app), {}, {}, { _, _ -> }, {}, {})
+                ProjectsScreen(listOf(app), Settings(), {}, { _, _, _ -> }, { _, _ -> }, {}, {})
             }
         }
         screenshot("projects-dark")

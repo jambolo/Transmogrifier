@@ -11,19 +11,28 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * The supported providers. Adding one takes a constant here, an [LlmProvider] adapter in its own `llm` subpackage,
- * its registration in `AppContainer`, and a label in `ui/Labels.kt`; the compiler flags any label that's missing.
+ * The supported wire formats. A project records the one its conversation is stored in; which service speaks it, and
+ * where, is a `Connection` in the user's settings. Adding one takes a constant here, an [LlmProvider] adapter in its
+ * own `llm` subpackage, its arm in `AppContainer.adapter`, and labels in `ui/Labels.kt`; the compiler flags any that
+ * are missing.
  *
- * A provider that isn't [enabled] keeps its adapter code but isn't offered in the app or used for generation.
+ * [defaultModel] is the model for new apps when the user hasn't chosen one; empty where only the user can know it.
+ * A provider that [usesEndpoint] is reached at an address the user saves: it needs no API key, and the user can save
+ * any number of connections to it. A provider that isn't [enabled] keeps its adapter code but isn't offered in the
+ * app or used for generation.
  */
 @Serializable
-enum class ProviderId(val defaultModel: String, val enabled: Boolean = true) {
+enum class ProviderId(
+    val defaultModel: String,
+    val usesEndpoint: Boolean = false,
+    val enabled: Boolean = true
+) {
     ANTHROPIC("claude-opus-5-5"),
-    OPENAI("gpt-6.1-sol");
+    OPENAI("gpt-6.1-sol"),
+    GEMINI("gemini-4-carbon"),
 
-    companion object {
-        val enabledEntries: List<ProviderId> = entries.filter { it.enabled }
-    }
+    /** Any server that speaks the Chat Completions format, hosted or local, at an address the user saves. */
+    OPENAI_COMPATIBLE("", usesEndpoint = true)
 }
 
 data class ModelInfo(val id: String, val displayName: String)

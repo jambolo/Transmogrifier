@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /** Keeps project metadata and transcripts in memory; workspaces are real directories under [root]. */
 class FakeProjectStore(
@@ -28,20 +29,45 @@ class FakeProjectStore(
     override fun project(id: ProjectId): Flow<Project?> =
         projects.map { it[id] }.distinctUntilChanged()
 
-    override suspend fun create(name: String, provider: ProviderId, model: String): Project {
+    override suspend fun create(
+        name: String,
+        provider: ProviderId,
+        model: String,
+        connection: String?,
+        unknownFields: JsonObject
+    ): Project {
         val now = clock()
         val id = ProjectId(UUID.randomUUID().toString())
-        val project = Project(id, name, provider, model, now, now)
+        val project = Project(id, name, provider, model, now, now, connection, unknownFields)
         projects.update { it + (id to project) }
         return project
     }
 
     override suspend fun rename(id: ProjectId, name: String) = touch(id) { it.copy(name = name) }
 
+    override suspend fun setService(
+        id: ProjectId,
+        provider: ProviderId,
+        model: String,
+        connection: String?
+    ) {
+        require(id in projects.value) { "Unknown project $id" }
+        touch(id) { it.copy(provider = provider, model = model, connection = connection) }
+        if (conversations.value[id]?.let { it.history.provider != provider } == true) {
+            resetConversation(id)
+        }
+    }
+
     override suspend fun delete(id: ProjectId) {
         projects.update { it - id }
         transcripts.update { it - id }
         withContext(Dispatchers.IO) { File(root, id.value).deleteRecursively() }
+    }
+
+    override suspend fun resetConversation(id: ProjectId, reason: String?) {
+        require(id in projects.value) { "Unknown project $id" }
+        conversations.update { it - id }
+        appendTranscript(id, TranscriptEntry.Notice(NoticeKind.CONVERSATION_RESET, reason))
     }
 
     override fun transcript(id: ProjectId): Flow<List<TranscriptEntry>> =

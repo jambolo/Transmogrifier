@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Local model servers (Ollama, LM Studio, ...) are usually plain http on the user's network, at an address only the
+    user knows, so cleartext can't be limited to known domains. Generated apps don't gain http by this: the runner
+    blocks every request outside its own origin by interception and a Content Security Policy.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

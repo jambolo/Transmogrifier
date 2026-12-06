@@ -6,13 +6,17 @@ import io.github.jambolo.transmogrifier.agent.GenerationEngine
 import io.github.jambolo.transmogrifier.llm.LlmProvider
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.anthropic.AnthropicProvider
+import io.github.jambolo.transmogrifier.llm.chatcompletions.ChatCompletionsProvider
+import io.github.jambolo.transmogrifier.llm.gemini.GeminiProvider
 import io.github.jambolo.transmogrifier.llm.openai.OpenAiProvider
 import io.github.jambolo.transmogrifier.project.FileProjectStore
 import io.github.jambolo.transmogrifier.project.ProjectStore
+import io.github.jambolo.transmogrifier.settings.Connection
 import io.github.jambolo.transmogrifier.settings.DataStoreSettingsRepository
 import io.github.jambolo.transmogrifier.settings.KeystoreCipher
 import io.github.jambolo.transmogrifier.settings.SettingsRepository
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** Manual dependency graph, created once in [TransmogrifierApplication]. */
 class AppContainer(context: Context) {
@@ -21,17 +25,25 @@ class AppContainer(context: Context) {
 
     val projectStore: ProjectStore = FileProjectStore(projectsRoot(context))
 
-    val providers: Map<ProviderId, LlmProvider> = listOf(
-        AnthropicProvider({ settingsRepository.apiKey(ProviderId.ANTHROPIC) }),
-        OpenAiProvider({ settingsRepository.apiKey(ProviderId.OPENAI) })
-    ).filter { it.id.enabled }.associateBy { it.id }.also { registered ->
-        check(registered.keys == ProviderId.enabledEntries.toSet()) {
-            "Every enabled provider needs an adapter"
+    // Adapters keep their HTTP clients, so one is made per connection and address. Keys are read on every request.
+    private val adapters = ConcurrentHashMap<Pair<String, String?>, LlmProvider>()
+
+    /** The adapter that reaches [connection]. */
+    fun connect(connection: Connection): LlmProvider =
+        adapters.getOrPut(connection.id to connection.endpoint) { adapter(connection) }
+
+    private fun adapter(connection: Connection): LlmProvider {
+        val key: suspend () -> String? = { settingsRepository.apiKey(connection.id) }
+        return when (connection.protocol) {
+            ProviderId.ANTHROPIC -> AnthropicProvider(key)
+            ProviderId.OPENAI -> OpenAiProvider(key)
+            ProviderId.GEMINI -> GeminiProvider(key)
+            ProviderId.OPENAI_COMPATIBLE -> ChatCompletionsProvider(connection.endpoint, key)
         }
     }
 
     val generationEngine: GenerationEngine =
-        AgentEngine(projectStore, settingsRepository, providers)
+        AgentEngine(projectStore, settingsRepository, ::connect)
 
     companion object {
         fun projectsRoot(context: Context) = File(context.filesDir, "projects")

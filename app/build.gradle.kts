@@ -14,15 +14,18 @@ val keystoreProps = rootProject.file("keystore.properties")
 android {
     namespace = "io.github.jambolo.transmogrifier"
     compileSdk {
-        version = release(37)
+        // Compose 1.13 needs 37.1 or later.
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
         applicationId = "io.github.jambolo.transmogrifier"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.1.0"
+        versionCode = 8
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -70,6 +73,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.anthropic.java)
     implementation(libs.openai.java)
+    implementation(libs.okhttp)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore)

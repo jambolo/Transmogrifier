@@ -26,7 +26,7 @@ ktlint uses the `android_studio` code style: no trailing commas, lines of at mos
 
 ## Release builds
 
-Release builds are minified with R8 (`optimization { enable = true }`). Both LLM SDKs must keep working under minification, so test a release build on a device or emulator after changing how an SDK is used or changing keep rules.
+Release builds are minified with R8 (`optimization { enable = true }`). Both LLM SDKs, and the adapters that call OkHttp directly, must keep working under minification, so test a release build on a device or emulator after changing how an SDK is used or changing keep rules.
 
 - Keep rules go in `app/src/main/keepRules/*.keep`.
 - Don't set `optimization.packageScope`: a partial scope made R8 break the Kotlin standard library at runtime.
@@ -62,7 +62,7 @@ To release: bump `versionCode` and `versionName`, verify the build, commit on th
 
 ## Tests
 
-- **Unit tests** (`app/src/test`) run with `./gradlew build` or `./gradlew testDebugUnitTest`. Provider tests replay SSE fixtures from `app/src/test/resources/fixtures`, so they don't need API keys.
+- **Unit tests** (`app/src/test`) run with `./gradlew build` or `./gradlew testDebugUnitTest`. Provider tests replay SSE fixtures from `app/src/test/resources/fixtures`, so they don't need API keys or a server.
 - **Instrumented tests** (`app/src/androidTest`) load fixture sites in a real `WebView`. Run them locally on an emulator, not in CI.
 
 Generate debug unit-test coverage with:
@@ -95,40 +95,34 @@ CI also generates debug unit-test coverage and uploads the XML report to Codecov
 | Package | Responsibility |
 | --- | --- |
 | `ui` | Compose screens, view models, navigation |
-| `settings` | API keys, provider and model selection, limits |
-| `llm` | Provider-neutral `LlmProvider` interface, with `anthropic` and `openai` adapters |
+| `settings` | Connections to AI services (provider, server address, model), API keys, limits |
+| `llm` | Provider-neutral `LlmProvider` interface, with `anthropic` and `openai` adapters over the official SDKs and `gemini` and `chatcompletions` adapters over OkHttp |
 | `agent` | Generation loop (`AgentEngine`), system prompt, tool definitions and executor |
 | `project` | Project storage: files, metadata, conversation history |
 | `runtime` | In-app browser (`SiteBrowser`, `RunnerActivity`) and console capture |
 
-Dependencies are wired by hand in `AppContainer`. Fake implementations (`FakeLlmProvider`, `FakeProjectStore`, `FakeGenerationEngine`, `FakeSettingsRepository`) back the Compose previews and tests.
+Dependencies are wired by hand in `AppContainer`, which also makes the adapter for each connection (`AppContainer.connect`). Fake implementations (`FakeLlmProvider`, `FakeProjectStore`, `FakeGenerationEngine`, `FakeSettingsRepository`) back the Compose previews and tests.
 
 Key invariants:
 
 - Conversation history is stored per provider in that provider's own wire format, as opaque append-only JSON. Never translate it between providers or edit it: Claude's thinking blocks must round-trip unchanged.
 - The model changes the generated site only through tools (`list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`). `Workspace` rejects absolute paths, `..`, disallowed extensions, and over-limit writes, and these rejections go back to the model as error tool results.
-- API keys are encrypted with an Android Keystore AES-GCM key and never leave `settings` and `llm`.
+- API keys are encrypted with an Android Keystore AES-GCM key, saved per connection, and never leave `settings` and `llm`. Server addresses aren't secrets and are kept in `settings.json`.
+- A server's address lives only in `settings.json`, never in a project or a backup. A project names a connection by ID, and the ID only selects among the user's own connections that speak the project's format, so an imported archive can't send a saved key anywhere.
 - The generated app runs in the `:runner` process, which never builds `AppContainer`. It is served over `https://` on a per-project origin, with no file or content access and no `addJavascriptInterface`. Requests outside that origin are blocked, both by request interception and by a Content Security Policy header. With "Let apps use the network" on (Advanced settings, passed to the runner as an intent extra), https `fetch`/WebSocket/image/media requests pass; remote scripts, styles, fonts, and plain http stay blocked. Uncaught errors and speech requests reach the app through web message listeners limited to the site's origin.
 - The system prompt and tool definitions must stay byte-identical between requests so prompt caching hits.
 
-### Design notes
+The design decisions behind storage, connections, export and import, the generation loop, and each provider are in [docs/design-notes.md](docs/design-notes.md).
 
-- **Generated apps:** a static site in `site/` with the entry point `index.html`, relative paths, and no build step. `Workspace` allows `.html`, `.css`, `.js`, `.mjs`, `.json`, `.svg`, `.txt`, and `.md`, with limits of depth 6, 100 files, 512 KiB per file, and 4 MiB in total.
-- **Storage:** each project lives in `filesDir/projects/<id>/` (`project.json`, `transcript.jsonl`, `conversation.json`, `site/`). Settings are in DataStore (`settings.json`). If the Keystore key is lost, the saved API key is cleared and must be entered again.
-- **The system prompt never changes.** Editing it changes the prefix of every existing Claude conversation, which `prefix_mismatch_behavior: "error"` rejects. Instructions for all apps, the network setting, and the app's name ride on the next user text instead, and `Conversation` records what was last delivered. This is why the prompt still describes network access as blocked.
-- **Generation loop:** `AgentEngine` saves the input it is about to send as `pending` before each turn, so Stop, a failure, or the step limit can resume with **Continue**. Only complete turns are appended. Tool calls from a turn cut off by `max_tokens` or a refusal are never run. SDK retries are off; the engine retries rate limits, server errors, and network failures after 2, 5, and 15 seconds.
-- **Claude:** each beta header is sent only to models that accept it. `pause_turn` maps to `StopReason.PAUSED`, and the engine resumes with `TurnInput(resume = true)`.
-- **OpenAI:** requests replay the history statelessly (`store: false`) as a raw JSON tree, because a typed round-trip adds fields under R8. `OpenAiRequests.params` drops null fields from the copy it sends: output items carry `status: null`, which OpenAI rejects as input. The stored history keeps them. `*codex*` model IDs are deprecated, so the model list is filtered to the coding families.
-- **SDKs:** `minSdk` is 26 instead of using core library desugaring, because both SDKs use `java.time`. Both ship consumer R8 rules. The only app rule they need is the `-dontwarn` in `sdk.keep`.
-- **Provider fixtures:** the SSE fixtures are written by hand to the documented wire format, so they can miss what the live API really sends. After changing a provider, run a real generation on a minified build.
+Backups and app-file zips must stay readable by other implementations of Transmogrifier, such as the desktop app. [docs/sharing-specification.md](docs/sharing-specification.md) says what they must hold, along with the system prompt, tool definitions, and history formats that conversations need to continue elsewhere. A change to any of these must follow it.
 
 ### Adding an LLM provider
 
-Providers are adapters behind `LlmProvider`, and each SDK stays inside its own `llm` subpackage. To add one:
+Providers are adapters behind `LlmProvider`, and each SDK or wire format stays inside its own `llm` subpackage. To add one:
 
-1. Add a constant, with its default model, to `ProviderId`.
-2. Implement `LlmProvider` in a new `llm/<name>/` package. Map the SDK's errors to `LlmException`, and store history in the provider's own wire format.
-3. Register the adapter in `AppContainer`.
-4. Add its display name in `ui/Labels.kt`; the compiler flags it if it's missing.
+1. Add a constant, with its default model, to `ProviderId`. If the user must supply its address, set `usesEndpoint`; otherwise give it a built-in connection in `Connection.BUILT_IN`.
+2. Implement `LlmProvider` in a new `llm/<name>/` package, or reuse an existing adapter if the wire format is the same. Map the service's errors to `LlmException`, and store history in the provider's own wire format.
+3. Add its arm to `AppContainer.adapter`.
+4. Add its display name and key source in `ui/Labels.kt`; the compiler flags any that are missing.
 
-A provider constructed with `enabled = false` keeps its code and tests but isn't offered in Settings, isn't registered, and existing projects that use it get a "provider unavailable" notice instead of generating.
+A provider constructed with `enabled = false` keeps its code and tests but isn't offered in Settings, and existing projects that use it get a "provider unavailable" notice instead of generating.
