@@ -5,7 +5,11 @@ import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.TurnInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -43,6 +47,18 @@ class FileProjectStoreTest {
         )
         assertEquals(conversation, second.conversation(project.id))
         assertEquals(1, second.workspace(project.id).listFiles().size)
+    }
+
+    @Test
+    fun keepsFieldsThisVersionDoesNotKnow() = runTest {
+        val store = store()
+        val unknown = buildJsonObject { put("color", "blue") }
+        val id = store.create("App", ProviderId.ANTHROPIC, "m", unknownFields = unknown).id
+        store.rename(id, "Tips")
+
+        val text = temp.root.resolve("${id.value}/project.json").readText()
+        assertEquals(JsonPrimitive("blue"), Json.parseToJsonElement(text).jsonObject["color"])
+        assertEquals(unknown, store().project(id).first()!!.unknownFields)
     }
 
     @Test

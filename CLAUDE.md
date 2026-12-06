@@ -2,7 +2,7 @@
 
 ## Project
 
-`DEVELOPMENT.md` documents the build, tests, architecture, and design rules, and `docs/design-notes.md` explains the design decisions behind storage, connections, export and import, the generation loop, and each provider. Read both before structural work and keep them current.
+`DEVELOPMENT.md` documents the build, tests, architecture, and design rules, and `docs/design-notes.md` explains the design decisions behind storage, connections, export and import, the generation loop, and each provider. Read both before structural work and keep them current. `docs/sharing-specification.md` defines what backups, the system prompt, the tools, and stored histories must be so that other implementations can read them; it is a copy of a shared document, so propose changes there rather than editing the copy.
 
 ## Build configuration
 

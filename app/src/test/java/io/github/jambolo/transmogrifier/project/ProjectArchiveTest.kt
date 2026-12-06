@@ -10,7 +10,10 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,6 +85,10 @@ class ProjectArchiveTest {
         generateSequence { it.nextEntry }.map { entry -> entry.name }.toList()
     }
 
+    private fun entries(bytes: ByteArray) = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().decodeToString() }
+    }
+
     private suspend fun assertRejected(block: suspend () -> Unit) {
         try {
             block()
@@ -105,6 +112,40 @@ class ProjectArchiveTest {
         assertEquals(store.transcript(original.id).first(), store.transcript(copy.id).first())
         assertEquals(conversation, store.conversation(copy.id))
         assertEquals(files(original.id), files(copy.id))
+    }
+
+    @Test
+    fun backupKeepsFieldsThisVersionDoesNotKnow() = runTest {
+        // A backup from another implementation, with fields and a site folder this one has no use for.
+        val bytes = zip(
+            mapOf(
+                ProjectArchive.MANIFEST to
+                    """{"format":"transmogrifier-project","version":1,"by":"desktop"}""",
+                "project.json" to """
+                    {"id":"p","name":"Tips","provider":"ANTHROPIC","model":"m",
+                    "createdAtMillis":1,"updatedAtMillis":2,"color":"blue"}
+                """,
+                "conversation.json" to """
+                    {"history":{"provider":"ANTHROPIC","items":[]},"formFactor":"desktop",
+                    "unknownFields":7,"notes":{"a":[1]}}
+                """,
+                "site/index.html" to "<p>hi</p>",
+                "site/__MACOSX/readme.txt" to "A folder of the site",
+                "__MACOSX/site/._index.html" to "junk"
+            )
+        )
+        val project = archive.import(read(bytes), defaults, withConversation = true)
+
+        assertEquals("desktop", store.conversation(project.id)!!.formFactor)
+        assertEquals(setOf("index.html", "__MACOSX/readme.txt"), files(project.id).keys)
+        val exported = entries(backup(project.id))
+        val projectJson = Json.parseToJsonElement(exported.getValue("project.json")).jsonObject
+        assertEquals(JsonPrimitive("blue"), projectJson["color"])
+        val conversationJson =
+            Json.parseToJsonElement(exported.getValue("conversation.json")).jsonObject
+        assertEquals(JsonPrimitive("desktop"), conversationJson["formFactor"])
+        assertEquals(JsonPrimitive(7), conversationJson["unknownFields"])
+        assertEquals(Json.parseToJsonElement("""{"a":[1]}"""), conversationJson["notes"])
     }
 
     @Test

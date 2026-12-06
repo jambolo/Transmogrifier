@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Projects on disk: `<root>/<id>/` holds `project.json`, `transcript.jsonl` (one entry per line, appended),
@@ -41,11 +42,12 @@ class FileProjectStore(
         name: String,
         provider: ProviderId,
         model: String,
-        connection: String?
+        connection: String?,
+        unknownFields: JsonObject
     ): Project {
         val now = clock()
         val id = ProjectId(UUID.randomUUID().toString())
-        val project = Project(id, name, provider, model, now, now, connection)
+        val project = Project(id, name, provider, model, now, now, connection, unknownFields)
         io {
             dir(project.id).mkdirs()
             writeProject(project)
@@ -113,7 +115,7 @@ class FileProjectStore(
         }
         writeAtomically(
             File(dir(id), CONVERSATION),
-            json.encodeToString(Conversation.serializer(), conversation)
+            json.encodeToString(conversationFileSerializer, conversation)
         )
     }
 
@@ -139,7 +141,7 @@ class FileProjectStore(
     private fun readAllProjects(): Map<ProjectId, Project> = root.listFiles().orEmpty()
         .mapNotNull { dir ->
             runCatching {
-                json.decodeFromString(Project.serializer(), File(dir, PROJECT).readText())
+                json.decodeFromString(projectFileSerializer, File(dir, PROJECT).readText())
             }.getOrNull()
         }
         .associateBy { it.id }
@@ -161,10 +163,7 @@ class FileProjectStore(
     private fun readConversation(id: ProjectId): Conversation? {
         val file = File(dir(id), CONVERSATION)
         return if (file.isFile) {
-            json.decodeFromString(
-                Conversation.serializer(),
-                file.readText()
-            )
+            json.decodeFromString(conversationFileSerializer, file.readText())
         } else {
             null
         }
@@ -178,7 +177,7 @@ class FileProjectStore(
     private fun writeProject(project: Project) {
         writeAtomically(
             File(dir(project.id), PROJECT),
-            json.encodeToString(Project.serializer(), project)
+            json.encodeToString(projectFileSerializer, project)
         )
         projects.update { (it ?: emptyMap()) + (project.id to project) }
     }

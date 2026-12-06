@@ -114,6 +114,8 @@ Key invariants:
 
 The design decisions behind storage, connections, export and import, the generation loop, and each provider are in [docs/design-notes.md](docs/design-notes.md).
 
+Backups and app-file zips must stay readable by other implementations of Transmogrifier, such as the desktop app. [docs/sharing-specification.md](docs/sharing-specification.md) says what they must hold, along with the system prompt, tool definitions, and history formats that conversations need to continue elsewhere. A change to any of these must follow it.
+
 ### Adding an LLM provider
 
 Providers are adapters behind `LlmProvider`, and each SDK or wire format stays inside its own `llm` subpackage. To add one:

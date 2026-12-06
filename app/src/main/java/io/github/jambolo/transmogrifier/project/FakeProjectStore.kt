@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /** Keeps project metadata and transcripts in memory; workspaces are real directories under [root]. */
 class FakeProjectStore(
@@ -32,11 +33,12 @@ class FakeProjectStore(
         name: String,
         provider: ProviderId,
         model: String,
-        connection: String?
+        connection: String?,
+        unknownFields: JsonObject
     ): Project {
         val now = clock()
         val id = ProjectId(UUID.randomUUID().toString())
-        val project = Project(id, name, provider, model, now, now, connection)
+        val project = Project(id, name, provider, model, now, now, connection, unknownFields)
         projects.update { it + (id to project) }
         return project
     }

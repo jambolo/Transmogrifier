@@ -98,6 +98,10 @@ class AgentEngine(
                     if (project.name != conversation.appName) {
                         announced = withAppName(project.name, announced)
                     }
+                    // And the form factor, for a conversation another implementation told of another device.
+                    if (conversation.formFactor != Conversation.PHONE) {
+                        announced = withPhoneFormFactor(announced)
+                    }
                     input.copy(text = announced)
                 } else {
                     input
@@ -114,19 +118,15 @@ class AgentEngine(
                 val turn = runTurnWithRetries(provider, request)
                 // A turn refused before any output leaves the history, and so the instructions, unchanged.
                 val appended = turn.completed.history.items.size > conversation.history.items.size
-                conversation = Conversation(
-                    turn.completed.history,
-                    instructions = if (inputText != null && appended) {
-                        instructions
-                    } else {
-                        conversation.instructions
-                    },
-                    network = if (inputText != null && appended) network else conversation.network,
-                    appName = if (inputText != null && appended) {
-                        project.name
-                    } else {
-                        conversation.appName
-                    }
+                val delivered = inputText != null && appended
+                // A copy, so fields this version doesn't know stay with the conversation.
+                conversation = conversation.copy(
+                    history = turn.completed.history,
+                    pending = null,
+                    instructions = if (delivered) instructions else conversation.instructions,
+                    network = if (delivered) network else conversation.network,
+                    appName = if (delivered) project.name else conversation.appName,
+                    formFactor = if (delivered) Conversation.PHONE else conversation.formFactor
                 )
                 store.saveConversation(projectId, conversation)
                 if (turn.text.isNotBlank()) {
@@ -304,6 +304,11 @@ class AgentEngine(
         "The user named this app \"$name\", replacing any earlier name. Use exactly this name " +
             "wherever the app shows its name, such as the page title and main heading, and " +
             "don't make up another.\n\n$text"
+
+    private fun withPhoneFormFactor(text: String) =
+        "From now on this app runs on a phone, as the system prompt describes, replacing any " +
+            "earlier note about the device it runs on. Make sure its layout works on a narrow " +
+            "touch screen held in portrait.\n\n$text"
 
     private fun withNetwork(allowed: Boolean, text: String) = if (allowed) {
         "The user turned on network access for their apps, overriding the system prompt: " +

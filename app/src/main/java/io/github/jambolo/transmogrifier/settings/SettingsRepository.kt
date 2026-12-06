@@ -99,13 +99,15 @@ data class Settings(
 
     /**
      * The connection a project uses. A project names its connection only when its provider can have several; one that
-     * names none uses the provider's only connection. Null when the connection was removed, the project came from an
+     * names none uses the provider's only connection. A name on a project whose provider has a single connection is
+     * ignored, as the sharing specification requires. Null when the connection was removed, the project came from an
      * install with other connections, or the provider is disabled.
      */
     fun connectionFor(provider: ProviderId, connection: String?): Connection? {
         val candidates = usableConnections.filter { it.protocol == provider }
-        return if (connection != null) {
-            candidates.find { it.id == connection }
+        val id = connection?.takeIf { provider.usesEndpoint }
+        return if (id != null) {
+            candidates.find { it.id == id }
         } else {
             candidates.singleOrNull()
         }

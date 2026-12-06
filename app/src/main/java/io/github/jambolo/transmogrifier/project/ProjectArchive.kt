@@ -45,10 +45,12 @@ class ArchiveContents internal constructor(
 
 /**
  * Exports and imports projects as zips. A site export holds only the generated app, ready to host anywhere. A backup
- * adds [MANIFEST], `project.json`, `transcript.jsonl`, and `conversation.json`, with the site under `site/`.
+ * adds [MANIFEST], `project.json`, `transcript.jsonl`, and `conversation.json`, with the site under `site/`. Both
+ * follow `docs/sharing-specification.md`, so other implementations can read them.
  *
  * Imported archives are untrusted: every site file goes through [Workspace], so its path and size limits apply, and
- * a failed import leaves no project behind. The conversation history is copied unchanged.
+ * a failed import leaves no project behind. The conversation history is copied unchanged, and so are the fields of
+ * `project.json` and `conversation.json` that this version doesn't know, which a later export writes back.
  */
 class ProjectArchive(private val store: ProjectStore) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -73,7 +75,7 @@ class ProjectArchive(private val store: ProjectStore) {
                     MANIFEST,
                     json.encodeToString(Manifest.serializer(), Manifest(FORMAT, VERSION))
                 )
-                zip.put(PROJECT, json.encodeToString(Project.serializer(), project))
+                zip.put(PROJECT, json.encodeToString(projectFileSerializer, project))
                 zip.put(
                     TRANSCRIPT,
                     transcript.joinToString("") {
@@ -81,7 +83,7 @@ class ProjectArchive(private val store: ProjectStore) {
                     }
                 )
                 conversation?.let {
-                    zip.put(CONVERSATION, json.encodeToString(Conversation.serializer(), it))
+                    zip.put(CONVERSATION, json.encodeToString(conversationFileSerializer, it))
                 }
                 files.forEach { (path, content) -> zip.put("$SITE$path", content) }
             }
@@ -118,7 +120,13 @@ class ProjectArchive(private val store: ProjectStore) {
         val source = contents.project
         val project = if (source != null) {
             // A backup's connection is kept: it is found again on the install that made the backup.
-            store.create(contents.name, source.provider, source.model, source.connection)
+            store.create(
+                contents.name,
+                source.provider,
+                source.model,
+                source.connection,
+                source.unknownFields
+            )
         } else {
             store.create(contents.name, defaults.provider, defaults.model, defaults.connection)
         }
@@ -162,7 +170,7 @@ class ProjectArchive(private val store: ProjectStore) {
         }
         val projectBytes = entries[PROJECT] ?: throw ArchiveException("The backup has no project")
         val project = decode("project", projectBytes) {
-            json.decodeFromString(Project.serializer(), it)
+            json.decodeFromString(projectFileSerializer, it)
         }
         // Lines from a newer version that this one doesn't know are dropped, as FileProjectStore does.
         val transcript = entries[TRANSCRIPT]?.decodeToString().orEmpty().lines()
@@ -171,7 +179,9 @@ class ProjectArchive(private val store: ProjectStore) {
                 runCatching { json.decodeFromString(TranscriptEntry.serializer(), it) }.getOrNull()
             }
         val conversation = entries[CONVERSATION]?.let { bytes ->
-            decode("conversation", bytes) { json.decodeFromString(Conversation.serializer(), it) }
+            decode("conversation", bytes) {
+                json.decodeFromString(conversationFileSerializer, it)
+            }
         }
         if (conversation != null && conversation.history.provider != project.provider) {
             throw ArchiveException("The backup's conversation doesn't match its AI service")
@@ -231,12 +241,14 @@ class ProjectArchive(private val store: ProjectStore) {
     }
 
     /**
-     * Files that operating systems add to zips, which no site needs. `.` and `..` aren't junk: [Workspace] rejects them
-     * along with the import.
+     * Files that operating systems add to zips, which no site needs. `__MACOSX` is junk only at the zip's root, where
+     * macOS puts it: a site may have a folder of that name. `.` and `..` aren't junk: [Workspace] rejects them along
+     * with the import.
      */
-    private fun isJunk(name: String) = name.split('/').any {
-        it == "__MACOSX" || it == "Thumbs.db" || (it.startsWith(".") && it != "." && it != "..")
-    }
+    private fun isJunk(name: String) = name.substringBefore('/') == "__MACOSX" ||
+        name.split('/').any {
+            it == "Thumbs.db" || (it.startsWith(".") && it != "." && it != "..")
+        }
 
     private fun ZipOutputStream.put(path: String, content: String) {
         putNextEntry(ZipEntry(path))

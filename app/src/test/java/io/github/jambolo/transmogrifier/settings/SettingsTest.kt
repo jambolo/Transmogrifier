@@ -38,7 +38,8 @@ class SettingsTest {
             .addingServer("Groq", "https://api.groq.com/openai/v1", id = "groq")
         // A built-in connection needs no ID.
         assertEquals("gemini", settings.connectionFor(ProviderId.GEMINI, null)!!.id)
-        assertNull(settings.connectionFor(ProviderId.GEMINI, "local"))
+        // A name on a project whose provider has one connection is ignored.
+        assertEquals("gemini", settings.connectionFor(ProviderId.GEMINI, "local")!!.id)
         assertEquals("groq", settings.connectionFor(ProviderId.OPENAI_COMPATIBLE, "groq")!!.id)
         // With several servers, a project must say which.
         assertNull(settings.connectionFor(ProviderId.OPENAI_COMPATIBLE, null))

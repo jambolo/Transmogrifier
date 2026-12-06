@@ -4,8 +4,10 @@ import io.github.jambolo.transmogrifier.llm.ProviderHistory
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.TurnInput
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 @JvmInline
@@ -14,6 +16,9 @@ value class ProjectId(val value: String)
 /**
  * [connection] names the saved connection the project uses, when its provider can have several. Its ID only means
  * something on the install that saved it.
+ *
+ * [unknownFields] holds the fields of `project.json` that this version doesn't know, written back unchanged; they
+ * are kept only when it is read and written with [projectFileSerializer].
  */
 @Serializable
 data class Project(
@@ -23,8 +28,12 @@ data class Project(
     val model: String,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
-    val connection: String? = null
+    val connection: String? = null,
+    @SerialName(UNKNOWN_FIELDS) val unknownFields: JsonObject = JsonObject(emptyMap())
 )
+
+/** `project.json`, keeping the fields this version doesn't know. */
+val projectFileSerializer: KSerializer<Project> = KeepUnknownFields(Project.serializer())
 
 data class ProjectSummary(
     val id: ProjectId,
@@ -94,7 +103,12 @@ enum class NoticeKind {
 /**
  * The provider conversation for one project: append-only [history] plus [pending] input that has not been sent
  * successfully yet (a turn that failed or was stopped resumes from it). [instructions] are the user's standing
- * instructions, and [appName] the name the user gave the app, as last delivered in [history].
+ * instructions, [appName] the name the user gave the app, and [formFactor] the device the app runs on, as last
+ * delivered in [history]; another implementation may have told the model of another form factor, such as `desktop`.
+ *
+ * [unknownFields] holds the fields of `conversation.json` that this version doesn't know, written back unchanged; they
+ * are kept only when it is read and written with [conversationFileSerializer], and go with the conversation when it
+ * is reset or replaced.
  */
 @Serializable
 data class Conversation(
@@ -102,20 +116,35 @@ data class Conversation(
     val pending: TurnInput? = null,
     val instructions: String = "",
     val network: Boolean = false,
-    val appName: String = ""
-)
+    val appName: String = "",
+    val formFactor: String = PHONE,
+    @SerialName(UNKNOWN_FIELDS) val unknownFields: JsonObject = JsonObject(emptyMap())
+) {
+    companion object {
+        /** The form factor of this app, and the one the system prompt describes. */
+        const val PHONE = "phone"
+    }
+}
+
+/** `conversation.json`, keeping the fields this version doesn't know. */
+val conversationFileSerializer: KSerializer<Conversation> =
+    KeepUnknownFields(Conversation.serializer())
 
 interface ProjectStore {
     fun projects(): Flow<List<ProjectSummary>>
 
     fun project(id: ProjectId): Flow<Project?>
 
-    /** [connection] names the saved connection, for a provider that can have several. */
+    /**
+     * [connection] names the saved connection, for a provider that can have several. [unknownFields] are those of an
+     * imported `project.json`.
+     */
     suspend fun create(
         name: String,
         provider: ProviderId,
         model: String,
-        connection: String? = null
+        connection: String? = null,
+        unknownFields: JsonObject = JsonObject(emptyMap())
     ): Project
 
     suspend fun rename(id: ProjectId, name: String)

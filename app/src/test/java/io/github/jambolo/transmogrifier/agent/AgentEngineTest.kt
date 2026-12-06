@@ -3,6 +3,7 @@ package io.github.jambolo.transmogrifier.agent
 import io.github.jambolo.transmogrifier.llm.LlmException
 import io.github.jambolo.transmogrifier.llm.LlmProvider
 import io.github.jambolo.transmogrifier.llm.ModelInfo
+import io.github.jambolo.transmogrifier.llm.ProviderHistory
 import io.github.jambolo.transmogrifier.llm.ProviderId
 import io.github.jambolo.transmogrifier.llm.StopReason
 import io.github.jambolo.transmogrifier.llm.ToolResult
@@ -10,6 +11,7 @@ import io.github.jambolo.transmogrifier.llm.TurnEvent
 import io.github.jambolo.transmogrifier.llm.TurnInput
 import io.github.jambolo.transmogrifier.llm.TurnRequest
 import io.github.jambolo.transmogrifier.llm.Usage
+import io.github.jambolo.transmogrifier.project.Conversation
 import io.github.jambolo.transmogrifier.project.FileProjectStore
 import io.github.jambolo.transmogrifier.project.NoticeKind
 import io.github.jambolo.transmogrifier.project.ProjectId
@@ -27,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -243,6 +247,32 @@ class AgentEngineTest {
         assertEquals("Make it blue", texts[2])
         assertTrue(texts[3].startsWith("The user turned network access for their apps off"))
         assertTrue(requests.all { it.systemPrompt == AgentPrompt.SYSTEM })
+    }
+
+    @Test
+    fun phoneIsAnnouncedToAConversationFromAnotherFormFactor() = runTest {
+        val (engine, id) = engine(ScriptedProvider { listOf(completed(it, StopReason.END_TURN)) })
+        val unknown = buildJsonObject { put("notes", "kept") }
+        // As imported from a desktop implementation's backup.
+        store.saveConversation(
+            id,
+            Conversation(
+                ProviderHistory(ProviderId.ANTHROPIC),
+                appName = "App",
+                formFactor = "desktop",
+                unknownFields = unknown
+            )
+        )
+        engine.generate(id, "Make it bigger").toList()
+        engine.generate(id, "Make it blue").toList()
+
+        val texts = requests.map { it.input.text!! }
+        assertTrue(texts[0].startsWith("From now on this app runs on a phone"))
+        assertTrue(texts[0].endsWith("\n\nMake it bigger"))
+        assertEquals("Make it blue", texts[1])
+        val conversation = store.conversation(id)!!
+        assertEquals(Conversation.PHONE, conversation.formFactor)
+        assertEquals(unknown, conversation.unknownFields)
     }
 
     @Test
